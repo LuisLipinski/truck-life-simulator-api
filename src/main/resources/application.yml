@@ -49,6 +49,7 @@ springdoc:
 
 identity:
   email-verification-ttl: ${AUTH_EMAIL_VERIFICATION_TTL:PT24H}
+  email-verification-required: ${AUTH_EMAIL_VERIFICATION_REQUIRED:true}
   email:
     provider: ${AUTH_EMAIL_PROVIDER:discard}
     resend-api-key: ${RESEND_API_KEY:}

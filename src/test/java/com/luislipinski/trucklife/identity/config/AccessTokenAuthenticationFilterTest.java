@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.luislipinski.trucklife.identity.application.AccountAccessPolicyTest;
 import com.luislipinski.trucklife.identity.application.AuthenticatedAccount;
 import com.luislipinski.trucklife.identity.application.JwtAccessTokenIssuer;
 import com.luislipinski.trucklife.identity.domain.UserRole;
@@ -39,11 +40,7 @@ class AccessTokenAuthenticationFilterTest {
         accessTokenIssuer = mock(JwtAccessTokenIssuer.class);
         userRepository = mock(UserRepository.class);
         problemWriter = mock(ApiSecurityProblemWriter.class);
-        filter = new AccessTokenAuthenticationFilter(
-                accessTokenIssuer,
-                userRepository,
-                problemWriter
-        );
+        filter = filter(true);
     }
 
     @Test
@@ -198,6 +195,33 @@ class AccessTokenAuthenticationFilterTest {
         verify(chain).doFilter(request, response);
         verify(problemWriter, never()).write(
                 eq(request), eq(response), any(), any(), any(), any()
+        );
+    }
+
+    @Test
+    void acceptsAnUnverifiedAccountOnlyWhenVerificationIsOptional() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(accessTokenIssuer.decodeAndValidate("access-token"))
+                .thenReturn(decoded(userId, UUID.randomUUID(), UserRole.USER, false));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(
+                user(userId, UserRole.USER, UserStatus.PENDING_VERIFICATION, false)
+        ));
+        FilterChain requiredChain = mock(FilterChain.class);
+        FilterChain optionalChain = mock(FilterChain.class);
+
+        filter(true).doFilter(meRequestWithBearer("access-token"), new MockHttpServletResponse(), requiredChain);
+        filter(false).doFilter(meRequestWithBearer("access-token"), new MockHttpServletResponse(), optionalChain);
+
+        verify(requiredChain, never()).doFilter(any(), any());
+        verify(optionalChain).doFilter(any(), any());
+    }
+
+    private AccessTokenAuthenticationFilter filter(boolean emailVerificationRequired) {
+        return new AccessTokenAuthenticationFilter(
+                accessTokenIssuer,
+                userRepository,
+                AccountAccessPolicyTest.policy(emailVerificationRequired),
+                problemWriter
         );
     }
 

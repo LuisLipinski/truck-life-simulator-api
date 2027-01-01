@@ -34,6 +34,7 @@ public class IdentitySessionService implements IdentitySessionOperations {
     private final JwtAccessTokenIssuer accessTokenIssuer;
     private final IdentitySessionProperties properties;
     private final IdentityRateLimiter rateLimiter;
+    private final AccountAccessPolicy accessPolicy;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
     private final String dummyPasswordHash;
@@ -45,6 +46,7 @@ public class IdentitySessionService implements IdentitySessionOperations {
             JwtAccessTokenIssuer accessTokenIssuer,
             IdentitySessionProperties properties,
             IdentityRateLimiter rateLimiter,
+            AccountAccessPolicy accessPolicy,
             PasswordEncoder passwordEncoder,
             Clock clock
     ) {
@@ -54,6 +56,7 @@ public class IdentitySessionService implements IdentitySessionOperations {
         this.accessTokenIssuer = accessTokenIssuer;
         this.properties = properties;
         this.rateLimiter = rateLimiter;
+        this.accessPolicy = accessPolicy;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
         this.dummyPasswordHash = passwordEncoder.encode(DUMMY_PASSWORD);
@@ -164,7 +167,7 @@ public class IdentitySessionService implements IdentitySessionOperations {
         }
 
         UserEntity user = current.getUser();
-        if (user.getStatus() != UserStatus.ACTIVE || !user.isEmailVerified()) {
+        if (!accessPolicy.canHoldSession(user)) {
             refreshTokenRepository.revokeActiveFamily(current.getFamilyId(), now);
             throw RefreshTokenException.invalid();
         }
@@ -215,7 +218,7 @@ public class IdentitySessionService implements IdentitySessionOperations {
     }
 
     private void requireAccountEligibleForSession(UserEntity user) {
-        if (user.getStatus() == UserStatus.PENDING_VERIFICATION || !user.isEmailVerified()) {
+        if (accessPolicy.isBlockedByEmailVerification(user)) {
             throw new ApiProblemException(
                     HttpStatus.FORBIDDEN,
                     "EMAIL_NOT_VERIFIED",

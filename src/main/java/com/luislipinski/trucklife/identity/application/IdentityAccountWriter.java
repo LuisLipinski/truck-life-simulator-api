@@ -31,15 +31,17 @@ public class IdentityAccountWriter {
     private final ActionTokenGenerator tokenGenerator;
     private final IdentityProperties properties;
     private final PasswordEncoder passwordEncoder;
+    private final AccountAccessPolicy accessPolicy;
     private final Clock clock;
 
-    public IdentityAccountWriter(UserRepository userRepository, UserActionTokenRepository actionTokenRepository, RefreshTokenRepository refreshTokenRepository, ActionTokenGenerator tokenGenerator, IdentityProperties properties, PasswordEncoder passwordEncoder, Clock clock) {
+    public IdentityAccountWriter(UserRepository userRepository, UserActionTokenRepository actionTokenRepository, RefreshTokenRepository refreshTokenRepository, ActionTokenGenerator tokenGenerator, IdentityProperties properties, PasswordEncoder passwordEncoder, AccountAccessPolicy accessPolicy, Clock clock) {
         this.userRepository = userRepository;
         this.actionTokenRepository = actionTokenRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.tokenGenerator = tokenGenerator;
         this.properties = properties;
         this.passwordEncoder = passwordEncoder;
+        this.accessPolicy = accessPolicy;
         this.clock = clock;
     }
 
@@ -86,7 +88,7 @@ public class IdentityAccountWriter {
         Optional<UserEntity> candidate = userRepository.findByNormalizedEmailForUpdate(normalizedEmail);
         if (candidate.isEmpty()) return Optional.empty();
         UserEntity user = candidate.orElseThrow();
-        if (!user.isEmailVerified() || user.getStatus() != UserStatus.ACTIVE) return Optional.empty();
+        if (!accessPolicy.canHoldSession(user)) return Optional.empty();
         actionTokenRepository.markActiveTokensAsUsed(user.getId(), UserActionTokenPurpose.PASSWORD_RESET, now);
         ActionTokenGenerator.GeneratedActionToken generated = tokenGenerator.generate();
         Instant expiresAt = now.plus(PASSWORD_RESET_TTL);
