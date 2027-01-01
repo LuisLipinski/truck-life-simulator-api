@@ -22,6 +22,7 @@ class IdentityRateLimiterTest {
         );
         IdentityProperties properties = new IdentityProperties(
                 Duration.ofHours(24),
+                true,
                 new IdentityProperties.RateLimits(policy, policy, policy, policy, policy)
         );
         IdentityRateLimiter limiter = new IdentityRateLimiter(properties, clock);
@@ -49,6 +50,7 @@ class IdentityRateLimiterTest {
         IdentityRateLimiter limiter = new IdentityRateLimiter(
                 new IdentityProperties(
                         Duration.ofHours(24),
+                        true,
                         new IdentityProperties.RateLimits(
                                 policy,
                                 policy,
@@ -81,6 +83,7 @@ class IdentityRateLimiterTest {
         IdentityRateLimiter limiter = new IdentityRateLimiter(
                 new IdentityProperties(
                         Duration.ofHours(24),
+                        true,
                         new IdentityProperties.RateLimits(
                                 policy,
                                 policy,

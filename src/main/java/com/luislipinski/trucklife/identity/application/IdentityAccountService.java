@@ -17,12 +17,14 @@ public class IdentityAccountService implements IdentityAccountOperations {
     private final IdentityRateLimiter rateLimiter;
     private final VerificationEmailDeliveryPort emailDelivery;
     private final PasswordEncoder passwordEncoder;
+    private final AccountAccessPolicy accessPolicy;
 
-    public IdentityAccountService(IdentityAccountWriter accountWriter, IdentityRateLimiter rateLimiter, VerificationEmailDeliveryPort emailDelivery, PasswordEncoder passwordEncoder) {
+    public IdentityAccountService(IdentityAccountWriter accountWriter, IdentityRateLimiter rateLimiter, VerificationEmailDeliveryPort emailDelivery, PasswordEncoder passwordEncoder, AccountAccessPolicy accessPolicy) {
         this.accountWriter = accountWriter;
         this.rateLimiter = rateLimiter;
         this.emailDelivery = emailDelivery;
         this.passwordEncoder = passwordEncoder;
+        this.accessPolicy = accessPolicy;
     }
 
     @Override
@@ -32,7 +34,9 @@ public class IdentityAccountService implements IdentityAccountOperations {
         String normalizedEmail = normalizeEmail(trimmedEmail);
         String passwordHash = passwordEncoder.encode(rawPassword);
         try {
-            accountWriter.createPendingAccount(trimmedEmail, normalizedEmail, displayName.strip(), passwordHash).ifPresent(this::deliverVerification);
+            accountWriter.createPendingAccount(trimmedEmail, normalizedEmail, displayName.strip(), passwordHash)
+                    .filter(delivery -> accessPolicy.emailVerificationRequired())
+                    .ifPresent(this::deliverVerification);
         } catch (DataIntegrityViolationException exception) {
             if (!isUniqueViolation(exception)) {
                 throw exception;

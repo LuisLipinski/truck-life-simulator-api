@@ -83,6 +83,19 @@ GitHub Pages e Render pertencem a sites diferentes. Mesmo com CORS correto e `Sa
 
 Login com e-mail ou senha incorretos sempre devolve o mesmo `401`. Se a senha estiver correta e a conta ainda não estiver verificada, a API devolve `403` com o código estável `EMAIL_NOT_VERIFIED`.
 
+### Verificação de e-mail opcional (temporário)
+
+`identity.email-verification-required` (`AUTH_EMAIL_VERIFICATION_REQUIRED`) controla a exigência. O padrão é `true`; o perfil `prod`, hoje usado como ambiente de testes, adota `false` enquanto não houver entrega real de e-mail.
+
+Com `false`:
+
+- contas `PENDING_VERIFICATION` fazem login, renovam sessão, acessam rotas protegidas e pedem recuperação de senha;
+- o cadastro não envia a mensagem de verificação;
+- `email_verified` continua `false` e o status não muda, então voltar para `true` volta a bloquear essas contas até a confirmação;
+- contas `LOCKED` e `DISABLED` continuam bloqueadas.
+
+Risco aceito: qualquer pessoa pode criar conta com o e-mail de outra. Volte para `true` antes de abrir o app ao público.
+
 Erros seguem Problem Details e incluem `type`, `title`, `status`, `detail`, `instance`, `code` e `correlationId`. O `detail` nunca revela se um e-mail está cadastrado nos fluxos públicos de cadastro e recuperação.
 
 ## Tokens de ação e e-mail

@@ -30,7 +30,7 @@ class IdentityAccountServiceTest {
         rateLimiter = mock(IdentityRateLimiter.class);
         emailDelivery = mock(VerificationEmailDeliveryPort.class);
         passwordEncoder = mock(PasswordEncoder.class);
-        service = new IdentityAccountService(accountWriter, rateLimiter, emailDelivery, passwordEncoder);
+        service = service(true);
     }
 
     @Test
@@ -57,6 +57,41 @@ class IdentityAccountServiceTest {
                 delivery.displayName(),
                 delivery.rawToken(),
                 delivery.expiresAt()
+        );
+    }
+
+    @Test
+    void doesNotSendTheVerificationEmailWhenVerificationIsOptional() {
+        when(passwordEncoder.encode("valid password")).thenReturn("encoded-password");
+        when(accountWriter.createPendingAccount(
+                "driver@example.com",
+                "driver@example.com",
+                "Road Driver",
+                "encoded-password"
+        )).thenReturn(Optional.of(new PendingVerificationDelivery(
+                "driver@example.com",
+                "Road Driver",
+                "raw-token",
+                Instant.parse("2026-08-25T10:00:00Z")
+        )));
+
+        service(false).register("driver@example.com", "Road Driver", "valid password", null);
+
+        verify(emailDelivery, never()).sendVerificationEmail(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(Instant.class)
+        );
+    }
+
+    private IdentityAccountService service(boolean emailVerificationRequired) {
+        return new IdentityAccountService(
+                accountWriter,
+                rateLimiter,
+                emailDelivery,
+                passwordEncoder,
+                AccountAccessPolicyTest.policy(emailVerificationRequired)
         );
     }
 

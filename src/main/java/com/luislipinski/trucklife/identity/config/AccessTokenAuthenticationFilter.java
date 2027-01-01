@@ -1,8 +1,8 @@
 package com.luislipinski.trucklife.identity.config;
 
+import com.luislipinski.trucklife.identity.application.AccountAccessPolicy;
 import com.luislipinski.trucklife.identity.application.AuthenticatedAccount;
 import com.luislipinski.trucklife.identity.application.JwtAccessTokenIssuer;
-import com.luislipinski.trucklife.identity.domain.UserStatus;
 import com.luislipinski.trucklife.identity.persistence.UserEntity;
 import com.luislipinski.trucklife.identity.persistence.UserRepository;
 import com.luislipinski.trucklife.shared.error.ApiSecurityProblemWriter;
@@ -27,15 +27,18 @@ public class AccessTokenAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtAccessTokenIssuer accessTokenIssuer;
     private final UserRepository userRepository;
+    private final AccountAccessPolicy accessPolicy;
     private final ApiSecurityProblemWriter problemWriter;
 
     public AccessTokenAuthenticationFilter(
             JwtAccessTokenIssuer accessTokenIssuer,
             UserRepository userRepository,
+            AccountAccessPolicy accessPolicy,
             ApiSecurityProblemWriter problemWriter
     ) {
         this.accessTokenIssuer = accessTokenIssuer;
         this.userRepository = userRepository;
+        this.accessPolicy = accessPolicy;
         this.problemWriter = problemWriter;
     }
 
@@ -81,7 +84,7 @@ public class AccessTokenAuthenticationFilter extends OncePerRequestFilter {
             writeUnauthorized(request, response, "ACCESS_TOKEN_INVALID", "The access token is no longer valid");
             return;
         }
-        if (user.getStatus() != UserStatus.ACTIVE || !user.isEmailVerified()) {
+        if (!accessPolicy.canHoldSession(user)) {
             problemWriter.write(
                     request,
                     response,

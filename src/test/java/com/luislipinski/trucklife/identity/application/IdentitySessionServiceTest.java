@@ -56,6 +56,7 @@ class IdentitySessionServiceTest {
                 accessTokenIssuer,
                 properties(),
                 rateLimiter,
+                AccountAccessPolicyTest.policy(true),
                 passwordEncoder,
                 Clock.fixed(NOW, ZoneOffset.UTC)
         );

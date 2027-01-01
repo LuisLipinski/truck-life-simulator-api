@@ -3,10 +3,12 @@ package com.luislipinski.trucklife.identity.config;
 import java.time.Duration;
 import java.util.Objects;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties("identity")
 public record IdentityProperties(
         Duration emailVerificationTtl,
+        @DefaultValue("true") boolean emailVerificationRequired,
         RateLimits rateLimit
 ) {
 

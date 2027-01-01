@@ -1,5 +1,6 @@
 package com.luislipinski.trucklife.identity.config;
 
+import com.luislipinski.trucklife.identity.application.AccountAccessPolicy;
 import com.luislipinski.trucklife.identity.application.JwtAccessTokenIssuer;
 import com.luislipinski.trucklife.identity.persistence.UserRepository;
 import com.luislipinski.trucklife.shared.error.ApiSecurityProblemWriter;
@@ -29,7 +30,7 @@ public class IdentityWebConfiguration {
         FilterRegistrationBean<CorsFilter> registration=new FilterRegistrationBean<>(new CorsFilter(source)); registration.setOrder(Ordered.HIGHEST_PRECEDENCE+2); return registration;
     }
     @Bean
-    FilterRegistrationBean<AccessTokenAuthenticationFilter> accessTokenAuthenticationFilter(JwtAccessTokenIssuer accessTokenIssuer,UserRepository userRepository,ApiSecurityProblemWriter problemWriter){
-        FilterRegistrationBean<AccessTokenAuthenticationFilter> registration=new FilterRegistrationBean<>(new AccessTokenAuthenticationFilter(accessTokenIssuer,userRepository,problemWriter)); registration.setOrder(Ordered.HIGHEST_PRECEDENCE+3); return registration;
+    FilterRegistrationBean<AccessTokenAuthenticationFilter> accessTokenAuthenticationFilter(JwtAccessTokenIssuer accessTokenIssuer,UserRepository userRepository,AccountAccessPolicy accessPolicy,ApiSecurityProblemWriter problemWriter){
+        FilterRegistrationBean<AccessTokenAuthenticationFilter> registration=new FilterRegistrationBean<>(new AccessTokenAuthenticationFilter(accessTokenIssuer,userRepository,accessPolicy,problemWriter)); registration.setOrder(Ordered.HIGHEST_PRECEDENCE+3); return registration;
     }
 }
