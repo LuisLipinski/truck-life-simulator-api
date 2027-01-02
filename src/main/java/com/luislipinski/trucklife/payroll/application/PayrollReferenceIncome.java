@@ -2,6 +2,7 @@ package com.luislipinski.trucklife.payroll.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
+import com.luislipinski.trucklife.finance.application.ReferenceIncome;
 import com.luislipinski.trucklife.payroll.persistence.PayslipEntity;
 import com.luislipinski.trucklife.payroll.persistence.PayslipRepository;
 import java.math.BigDecimal;
@@ -13,19 +14,20 @@ import org.springframework.stereotype.Component;
  * Gross income a lender would consider for a career: weekly for ATS and monthly for ETS2.
  */
 @Component
-public class PayrollReferenceIncome {
+class PayrollReferenceIncome implements ReferenceIncome {
 
     private static final int RECENT_PAYSLIPS = 4;
 
     private final PayslipRepository payslipRepository;
 
-    public PayrollReferenceIncome(PayslipRepository payslipRepository) {
+    PayrollReferenceIncome(PayslipRepository payslipRepository) {
         this.payslipRepository = payslipRepository;
     }
 
     /**
      * Average gross of the most recent payslips, or the entry-level salary of the home base before the first payslip.
      */
+    @Override
     public BigDecimal grossPerPeriod(CareerEntity career) {
         List<PayslipEntity> recent = payslipRepository
                 .findAllByCareerIdOrderByGeneratedAtDescIdDesc(career.getId()).stream()

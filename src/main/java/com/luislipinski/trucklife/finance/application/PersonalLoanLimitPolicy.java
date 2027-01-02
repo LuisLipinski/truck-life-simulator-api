@@ -9,7 +9,6 @@ import com.luislipinski.trucklife.finance.persistence.FinancialContractEntity;
 import com.luislipinski.trucklife.finance.persistence.FinancialContractRepository;
 import com.luislipinski.trucklife.finance.persistence.FinancialInstallmentEntity;
 import com.luislipinski.trucklife.finance.persistence.FinancialInstallmentRepository;
-import com.luislipinski.trucklife.payroll.application.PayrollReferenceIncome;
 import com.luislipinski.trucklife.shared.error.ApiProblemException;
 import com.luislipinski.trucklife.shared.rules.CareerRulesProperties;
 import java.math.BigDecimal;
@@ -34,13 +33,13 @@ public class PersonalLoanLimitPolicy {
 
     private final FinancialContractRepository contractRepository;
     private final FinancialInstallmentRepository installmentRepository;
-    private final PayrollReferenceIncome referenceIncome;
+    private final ReferenceIncome referenceIncome;
     private final CareerRulesProperties rules;
 
     public PersonalLoanLimitPolicy(
             FinancialContractRepository contractRepository,
             FinancialInstallmentRepository installmentRepository,
-            PayrollReferenceIncome referenceIncome,
+            ReferenceIncome referenceIncome,
             CareerRulesProperties rules
     ) {
         this.contractRepository = contractRepository;
