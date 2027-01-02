@@ -1,5 +1,6 @@
 package com.luislipinski.trucklife.trip.persistence;
 
+import com.luislipinski.trucklife.trip.domain.CourierCargo;
 import com.luislipinski.trucklife.trip.domain.TripPaymentCategory;
 import com.luislipinski.trucklife.trip.domain.TripSource;
 import com.luislipinski.trucklife.trip.domain.TripType;
@@ -88,6 +89,16 @@ public class TripEntity {
     @Column(nullable = false, length = 20)
     private TripSource source;
 
+    @Column(name = "career_phase", nullable = false)
+    private short careerPhase = 1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "courier_cargo", length = 20)
+    private CourierCargo courierCargo;
+
+    @Column(name = "customer_rating")
+    private Short customerRating;
+
     @Column(name = "employer_snapshot_json", nullable = false, columnDefinition = "text")
     private String employerSnapshotJson;
 
@@ -161,6 +172,13 @@ public class TripEntity {
         this.updatedAt = updatedAt;
     }
 
+    /** Turns the trip into a Phase 0 delivery, which does not count for the trucker promotions. */
+    public void registerDelivery(CourierCargo courierCargo, short customerRating) {
+        this.careerPhase = 0;
+        this.courierCargo = courierCargo;
+        this.customerRating = customerRating;
+    }
+
     public UUID getId() { return id; }
     public UUID getCareerId() { return careerId; }
     public int getOperationalWeek() { return operationalWeek; }
@@ -182,6 +200,9 @@ public class TripEntity {
     public BigDecimal getOdometerStart() { return odometerStart; }
     public BigDecimal getOdometerEnd() { return odometerEnd; }
     public TripSource getSource() { return source; }
+    public short getCareerPhase() { return careerPhase; }
+    public CourierCargo getCourierCargo() { return courierCargo; }
+    public Short getCustomerRating() { return customerRating; }
     public String getEmployerSnapshotJson() { return employerSnapshotJson; }
     public String getBaseSnapshotJson() { return baseSnapshotJson; }
     public Instant getCreatedAt() { return createdAt; }

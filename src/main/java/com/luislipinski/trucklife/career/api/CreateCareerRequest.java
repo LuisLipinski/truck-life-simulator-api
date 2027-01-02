@@ -4,6 +4,8 @@ import com.luislipinski.trucklife.career.application.CreateCareerCommand;
 import com.luislipinski.trucklife.career.domain.CareerGame;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -32,7 +34,8 @@ public record CreateCareerRequest(
         @DecimalMin(value = "0", inclusive = false)
         @Digits(integer = 4, fraction = 4) BigDecimal cityCostFactor,
         @DecimalMin(value = "0", inclusive = false)
-        @Digits(integer = 4, fraction = 4) BigDecimal citySalaryFactor
+        @Digits(integer = 4, fraction = 4) BigDecimal citySalaryFactor,
+        @Min(0) @Max(1) Integer startingPhase
 ) {
 
     CreateCareerCommand toCommand() {
@@ -54,7 +57,8 @@ public record CreateCareerRequest(
                 cityMarketVersion,
                 cityMarketLabel,
                 cityCostFactor,
-                citySalaryFactor
+                citySalaryFactor,
+                startingPhase != null && startingPhase == 0
         );
     }
 }

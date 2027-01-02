@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.finance.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.finance.domain.MonthlyExpenseCategory;
 import java.math.BigDecimal;
@@ -41,7 +42,7 @@ final class FinancePolicyCatalog {
         if(career.getGame()==CareerGame.ATS){
             BigDecimal stateFactor=ATS_STATE_FACTORS.get(normalize(career.getStateCode()));
             if(stateFactor==null||!"USD".equals(career.getBaseCurrency()))throw new IllegalArgumentException("ATS finance policy unavailable for career state/currency");
-            for(MonthlyExpenseCategory category:MonthlyExpenseCategory.values()){BigDecimal amount=ATS_BASE.get(category).multiply(stateFactor);if(category.citySensitive())amount=amount.multiply(cityFactor);result.put(category,money(amount.multiply(displayExchange)));}return result;
+            for(MonthlyExpenseCategory category:MonthlyExpenseCategory.values()){BigDecimal amount=ATS_BASE.get(category).multiply(stateFactor);if(category.citySensitive())amount=amount.multiply(cityFactor);if(category==MonthlyExpenseCategory.RENT&&CourierPolicy.isCourier(career.getCurrentPhase()))amount=amount.multiply(CourierPolicy.SHARED_RENT_SHARE);result.put(category,money(amount.multiply(displayExchange)));}return result;
         }
         CountryProfile country=ETS2.get(normalize(career.getCountryCode()));
         if(country==null||!country.currency().equals(career.getBaseCurrency()))throw new IllegalArgumentException("ETS2 finance policy unavailable for career country/currency");

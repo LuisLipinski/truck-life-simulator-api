@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.payroll.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.payroll.domain.PayslipLineType;
 import com.luislipinski.trucklife.trip.domain.TripPaymentCategory;
 import com.luislipinski.trucklife.trip.persistence.TripEntity;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -95,8 +97,8 @@ public class PayrollCalculator {
         BigDecimal defaultPerDiem;
         if (game == CareerGame.ATS) {
             PayrollPolicyCatalog.StatePolicy policy = requireAtsPolicy(context.stateCode());
-            defaultGross = money(policy.weeklyGross().multiply(salaryFactor).multiply(exchangeRate));
-            defaultOverrun = money(policy.weeklyGross().divide(bd("40"), 12, RoundingMode.HALF_UP)
+            defaultGross = money(weeklyGross(context, policy).multiply(salaryFactor).multiply(exchangeRate));
+            defaultOverrun = money(weeklyGross(context, policy).divide(bd("40"), 12, RoundingMode.HALF_UP)
                     .multiply(salaryFactor).multiply(exchangeRate));
             defaultBenefits = money(PayrollPolicyCatalog.ATS_BENEFITS.multiply(exchangeRate));
             defaultPerDiem = money(policy.perDiemRate().multiply(exchangeRate));
@@ -124,8 +126,8 @@ public class PayrollCalculator {
         BigDecimal benefits;
         if (game == CareerGame.ATS) {
             PayrollPolicyCatalog.StatePolicy policy = requireAtsPolicy(context.stateCode());
-            baseSalary = money(policy.weeklyGross().multiply(salaryFactor).multiply(exchangeRate));
-            overrunRate = money(policy.weeklyGross().divide(bd("40"), 12, RoundingMode.HALF_UP)
+            baseSalary = money(weeklyGross(context, policy).multiply(salaryFactor).multiply(exchangeRate));
+            overrunRate = money(weeklyGross(context, policy).divide(bd("40"), 12, RoundingMode.HALF_UP)
                     .multiply(salaryFactor).multiply(exchangeRate));
             benefits = money(PayrollPolicyCatalog.ATS_BENEFITS.multiply(exchangeRate));
         } else {
@@ -140,7 +142,10 @@ public class PayrollCalculator {
         BigDecimal overrunHours = bd(time.overrunMinutes()).divide(bd("60"), 4, RoundingMode.HALF_UP);
         BigDecimal overrunPay = money(overrunRate.multiply(bd(time.overrunMinutes()))
                 .divide(bd("60"), 12, RoundingMode.HALF_UP));
-        BigDecimal gross = money(baseSalary.add(overrunPay));
+        List<Short> ratings = trips.stream().map(TripEntity::getCustomerRating).filter(Objects::nonNull).toList();
+        BigDecimal customerBonus = CourierPolicy.isCourier(context.careerPhase()) && CourierPolicy.earnsBonus(ratings)
+                ? money(baseSalary.multiply(CourierPolicy.BONUS_SHARE)) : money(BigDecimal.ZERO);
+        BigDecimal gross = money(baseSalary.add(overrunPay).add(customerBonus));
         BigDecimal perDiem = game == CareerGame.ATS
                 ? money(perDiemRate(game, context).multiply(bd(time.eligiblePerDiemDays())))
                 : money(BigDecimal.ZERO);
@@ -154,6 +159,10 @@ public class PayrollCalculator {
         if (overrunPay.signum() > 0) {
             lines.add(new Line("ROUTE_OVERRUN", game == CareerGame.ATS ? "Route Overrun" : "Route overtime",
                     PayslipLineType.EARNING, overrunPay, overrunHours, rate4(overrunRate)));
+        }
+        if (customerBonus.signum() > 0) {
+            lines.add(new Line("CUSTOMER_BONUS", "Customer rating bonus", PayslipLineType.EARNING, customerBonus,
+                    CourierPolicy.averageRating(ratings), rate4(CourierPolicy.BONUS_SHARE)));
         }
         if (perDiem.signum() > 0) {
             BigDecimal rate = perDiemRate(game, context);
@@ -553,6 +562,13 @@ public class PayrollCalculator {
             throw new IllegalArgumentException("ETS2 payroll base currency does not match the country policy");
     }
 
+    /** A courier earns a share of what a Level 1 trucker earns in the same state. */
+    private BigDecimal weeklyGross(Context context, PayrollPolicyCatalog.StatePolicy policy) {
+        return CourierPolicy.isCourier(context.careerPhase())
+                ? policy.weeklyGross().multiply(CourierPolicy.SALARY_SHARE)
+                : policy.weeklyGross();
+    }
+
     private PayrollPolicyCatalog.StatePolicy requireAtsPolicy(String stateCode) {
         PayrollPolicyCatalog.StatePolicy policy = PayrollPolicyCatalog.ats(stateCode);
         if (policy == null) throw new IllegalArgumentException("ATS payroll policy is unavailable for state " + stateCode);
@@ -587,7 +603,14 @@ public class PayrollCalculator {
     public record Context(short currentLevel, String stateCode, String countryCode, String baseCurrency,
                           String displayCurrency, BigDecimal exchangeRate, BigDecimal citySalaryFactor,
                           BigDecimal level1GrossOverride, BigDecimal routeOverrunRateOverride,
-                          BigDecimal benefitsOverride, BigDecimal perDiemRateOverride) {
+                          BigDecimal benefitsOverride, BigDecimal perDiemRateOverride, short careerPhase) {
+        public Context(short currentLevel, String stateCode, String countryCode, String baseCurrency,
+                       String displayCurrency, BigDecimal exchangeRate, BigDecimal citySalaryFactor,
+                       BigDecimal level1GrossOverride, BigDecimal routeOverrunRateOverride,
+                       BigDecimal benefitsOverride, BigDecimal perDiemRateOverride) {
+            this(currentLevel, stateCode, countryCode, baseCurrency, displayCurrency, exchangeRate, citySalaryFactor,
+                    level1GrossOverride, routeOverrunRateOverride, benefitsOverride, perDiemRateOverride, (short) 1);
+        }
         public Context(short currentLevel, String stateCode, String countryCode, String baseCurrency,
                        String displayCurrency, BigDecimal exchangeRate, BigDecimal citySalaryFactor) {
             this(currentLevel, stateCode, countryCode, baseCurrency, displayCurrency, exchangeRate, citySalaryFactor,

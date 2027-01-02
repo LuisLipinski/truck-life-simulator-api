@@ -38,6 +38,8 @@ public class CareerEntity {
     @Column(name = "city_cost_factor", precision = 8, scale = 4) private BigDecimal cityCostFactor;
     @Column(name = "city_salary_factor", precision = 8, scale = 4) private BigDecimal citySalaryFactor;
     @Column(name = "current_phase", nullable = false) private short currentPhase = 1;
+    @Column(name = "starting_phase", nullable = false) private short startingPhase = 1;
+    @Column(name = "cdl_sponsorship_debt", precision = 14, scale = 2) private BigDecimal cdlSponsorshipDebt;
     @Column(name = "current_operational_week", nullable = false) private int currentOperationalWeek;
     @Column(name = "current_payroll_month") private Integer currentPayrollMonth;
     @Column(name = "dangerous_goods_qualified", nullable = false) private boolean dangerousGoodsQualified;
@@ -77,6 +79,9 @@ public class CareerEntity {
     public String getCityMarketVersion(){return cityMarketVersion;} public String getCityMarketLabel(){return cityMarketLabel;}
     public BigDecimal getCityCostFactor(){return cityCostFactor;} public BigDecimal getCitySalaryFactor(){return citySalaryFactor;}
     public short getCurrentPhase(){return currentPhase;} public int getCurrentOperationalWeek(){return currentOperationalWeek;} public Integer getCurrentPayrollMonth(){return currentPayrollMonth;}
+    public short getStartingPhase(){return startingPhase;}
+    /** What the driver owes the carrier that paid the CDL school, until reaching Level 2. */
+    public BigDecimal getCdlSponsorshipDebt(){return cdlSponsorshipDebt;}
     public boolean isDangerousGoodsQualified(){return dangerousGoodsQualified;}
     public BigDecimal getPayrollLevel1GrossOverride(){return payrollLevel1GrossOverride;}
     public BigDecimal getPayrollRouteOverrunRateOverride(){return payrollRouteOverrunRateOverride;}
@@ -130,6 +135,30 @@ public class CareerEntity {
         this.balance=this.balance.subtract(amount); this.updatedAt=updatedAt;
     }
 
+    public void startAsCourier() {
+        if (game != CareerGame.ATS) throw new IllegalStateException("Only ATS careers can start as a courier");
+        this.currentPhase = 0;
+        this.startingPhase = 0;
+    }
+
+    /** Ends Phase 0: the driver joins a carrier as a Level 1 trucker and leaves the courier car behind. */
+    public void obtainCdl(String carrierName, BigDecimal sponsorshipDebt, Instant updatedAt) {
+        if (this.currentPhase != 0) throw new IllegalStateException("The career is not in Phase 0");
+        this.currentPhase = 1;
+        this.companyName = carrierName;
+        this.cdlSponsorshipDebt = sponsorshipDebt;
+        this.defaultTruckMake = null;
+        this.defaultTruckModel = null;
+        this.payrollLevel1GrossOverride = null;
+        this.payrollRouteOverrunRateOverride = null;
+        this.updatedAt = updatedAt;
+    }
+
+    public void clearCdlSponsorship(Instant updatedAt) {
+        this.cdlSponsorshipDebt = null;
+        this.updatedAt = updatedAt;
+    }
+
     public void unlockPhase2(Instant updatedAt) {
         if (this.currentPhase < 2) {
             this.currentPhase = 2;
@@ -142,6 +171,7 @@ public class CareerEntity {
             throw new IllegalArgumentException("Career promotion must advance exactly one level");
         }
         this.currentLevel = targetLevel;
+        this.cdlSponsorshipDebt = null;
         this.updatedAt = updatedAt;
     }
 

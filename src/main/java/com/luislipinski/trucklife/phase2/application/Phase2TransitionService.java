@@ -159,6 +159,7 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
             settlementService.credit(career, transition.getId(), transition.getPreviousCompanyName(), settlement, metadata, now);
         }
 
+        settlementService.collectCdlSponsorship(career, transition.getPreviousCompanyName(), now);
         career.changeEmployer(carrierName, now);
         transition.complete(command.operationId(), command.effectiveDay(), command.affiliation(), now);
         transitionRepository.saveAndFlush(transition);

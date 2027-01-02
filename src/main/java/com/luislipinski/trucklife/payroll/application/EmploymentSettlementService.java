@@ -3,6 +3,7 @@ package com.luislipinski.trucklife.payroll.application;
 import com.luislipinski.trucklife.career.application.EmployerExitSettlement;
 import com.luislipinski.trucklife.career.domain.CareerEventType;
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.career.persistence.CareerEventEntity;
 import com.luislipinski.trucklife.career.persistence.CareerEventRepository;
@@ -35,6 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class EmploymentSettlementService implements EmployerExitSettlement {
     private static final int LEDGER_ENTRY_ORDER = 18;
+    private static final int REPAYMENT_ENTRY_ORDER = 19;
     private static final TypeReference<Map<String, Object>> SNAPSHOT_TYPE = new TypeReference<>() {};
 
     private final CareerRepository careerRepository;
@@ -89,14 +91,51 @@ public class EmploymentSettlementService implements EmployerExitSettlement {
     @Override
     public Map<String, Object> payOnEmployerChange(CareerEntity career, UUID eventId, Instant now) {
         EmploymentSettlementPolicy.Settlement settlement = quote(career);
-        if (settlement.amount().signum() <= 0) return Map.of();
-        credit(career, eventId, career.getCompanyName(), settlement.amount(), settlement.snapshot(), now);
+        String companyName = career.getCompanyName();
+        if (settlement.amount().signum() > 0) {
+            credit(career, eventId, companyName, settlement.amount(), settlement.snapshot(), now);
+        }
+        BigDecimal repayment = collectCdlSponsorship(career, companyName, now);
+        if (settlement.amount().signum() <= 0 && repayment.signum() <= 0) return Map.of();
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("amount", settlement.amount());
         details.put("currency", career.getDisplayCurrency());
         details.put("policyVersion", settlement.policyVersion());
         details.put("items", settlement.items());
+        if (repayment.signum() > 0) details.put("cdlRepayment", repayment);
         return details;
+    }
+
+    /** A driver who leaves the carrier that paid the CDL school before Level 2 pays the course back. */
+    public BigDecimal collectCdlSponsorship(CareerEntity career, String companyName, Instant now) {
+        BigDecimal debt = career.getCdlSponsorshipDebt();
+        if (debt == null || debt.signum() <= 0) return BigDecimal.ZERO.setScale(2);
+        BigDecimal amount = debt.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal balance = career.getBalance().setScale(2, RoundingMode.UNNECESSARY);
+        ledgerWriter.ensureOpeningBalance(career.getId(), balance, career.getDisplayCurrency(), null, career.getCreatedAt());
+        ledgerWriter.record(new LedgerEntryDraft(
+                career.getId(),
+                LedgerEntryType.BALANCE_ADJUSTMENT,
+                LedgerSourceType.BALANCE_ADJUSTMENT,
+                UUID.randomUUID(),
+                REPAYMENT_ENTRY_ORDER,
+                career.getCurrentOperationalWeek(),
+                null,
+                amount.negate(),
+                amount.negate(),
+                BigDecimal.ZERO.setScale(2),
+                balance,
+                balance.subtract(amount),
+                null,
+                null,
+                career.getDisplayCurrency(),
+                "Devolução do curso de CDL" + (companyName == null || companyName.isBlank() ? "" : " à " + companyName.strip()),
+                Map.of("policyVersion", CourierPolicy.VERSION),
+                now
+        ));
+        career.debitBalance(amount, now);
+        career.clearCdlSponsorship(now);
+        return amount;
     }
 
     public void credit(CareerEntity career, UUID sourceId, String companyName, BigDecimal amount,
