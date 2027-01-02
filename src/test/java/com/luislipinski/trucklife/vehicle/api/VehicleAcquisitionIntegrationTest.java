@@ -20,6 +20,7 @@ import com.luislipinski.trucklife.shared.error.ApiProblemException;
 import com.luislipinski.trucklife.vehicle.application.VehicleOperations;
 import com.luislipinski.trucklife.vehicle.domain.VehicleAcquisitionType;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import com.luislipinski.trucklife.vehicle.persistence.CareerVehicleRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -381,6 +382,7 @@ class VehicleAcquisitionIntegrationTest {
                     career.id(),
                     new VehicleOperations.AcquireVehicleCommand(
                             UUID.randomUUID(),
+                            VehicleKind.TRUCK,
                             VehicleAcquisitionType.CASH,
                             VehicleCondition.USED,
                             null,
