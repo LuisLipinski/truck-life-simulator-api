@@ -123,6 +123,33 @@ class PayslipApiIntegrationTest {
     }
 
     @Test
+    void paysOnlyTheTripsAlreadyDrivenAsEmployeeAfterPhase2Starts() {
+        UserEntity owner = saveUser("phase2-payslip@example.com");
+        String token = accessToken(owner);
+        CareerResponse career = createCareer(token, CareerGame.ATS, "Truck Owner");
+        createTrip(token, career.id(), CareerGame.ATS, overnightTrip("100.00"));
+        var persisted = careerRepository.findById(career.id()).orElseThrow();
+        persisted.unlockPhase2(Instant.now());
+        careerRepository.saveAndFlush(persisted);
+
+        restTestClient.post().uri(CAREERS_PATH + "/" + career.id() + "/trips?game=ATS")
+                .headers(headers -> headers.setBearerAuth(token)).contentType(MediaType.APPLICATION_JSON)
+                .body(overnightTrip("100.00")).exchange().expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE1_EMPLOYMENT_ENDED");
+
+        generate(token, career.id(), CareerGame.ATS, Map.of("expectedOperationalWeek", 1));
+        BigDecimal balanceAfterLastPayslip = careerRepository.findById(career.id()).orElseThrow().getBalance();
+
+        restTestClient.post().uri(payslipsPath(career.id(), CareerGame.ATS))
+                .headers(headers -> headers.setBearerAuth(token)).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("expectedOperationalWeek", 2)).exchange().expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE1_EMPLOYMENT_ENDED");
+        assertThat(payslipRepository.count()).isEqualTo(1);
+        assertThat(careerRepository.findById(career.id()).orElseThrow().getBalance())
+                .isEqualByComparingTo(balanceAfterLastPayslip);
+    }
+
+    @Test
     void persistsPreferencesPreviewsAndUsesThemInAtsGeneration() {
         UserEntity owner = saveUser("ats-prefs@example.com");
         String token = accessToken(owner);

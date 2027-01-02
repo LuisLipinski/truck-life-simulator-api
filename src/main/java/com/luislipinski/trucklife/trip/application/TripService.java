@@ -5,6 +5,7 @@ import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.career.persistence.CareerRepository;
 import com.luislipinski.trucklife.shared.error.ApiProblemException;
 import com.luislipinski.trucklife.shared.error.ResourceNotFoundException;
+import com.luislipinski.trucklife.shared.rules.CareerRulesProperties;
 import com.luislipinski.trucklife.trip.domain.TripPaymentCategory;
 import com.luislipinski.trucklife.trip.domain.TripSource;
 import com.luislipinski.trucklife.trip.domain.TripType;
@@ -13,6 +14,7 @@ import com.luislipinski.trucklife.trip.persistence.TripDraftRepository;
 import com.luislipinski.trucklife.trip.persistence.TripEntity;
 import com.luislipinski.trucklife.trip.persistence.TripRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -39,14 +41,17 @@ public class TripService implements TripOperations {
     private final CareerRepository careerRepository;
     private final TripRepository tripRepository;
     private final TripDraftRepository tripDraftRepository;
+    private final CareerRulesProperties rules;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
     public TripService(CareerRepository careerRepository, TripRepository tripRepository,
-                       TripDraftRepository tripDraftRepository, ObjectMapper objectMapper, Clock clock) {
+                       TripDraftRepository tripDraftRepository, CareerRulesProperties rules,
+                       ObjectMapper objectMapper, Clock clock) {
         this.careerRepository = careerRepository;
         this.tripRepository = tripRepository;
         this.tripDraftRepository = tripDraftRepository;
+        this.rules = rules;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -55,9 +60,11 @@ public class TripService implements TripOperations {
     @Transactional
     public TripEntity create(UUID userId, CareerGame game, UUID careerId, CreateTripCommand command) {
         CareerEntity career = lockedOwnedCareer(userId, game, careerId);
+        ensureEmployeePhase(career);
         DayOfWeek departureDay = day(command.departureDay(), "departureDay");
         DayOfWeek arrivalDay = day(command.arrivalDay(), "arrivalDay");
         long elapsedMinutes = elapsedMinutes(departureDay, command.departureTime(), arrivalDay, command.arrivalTime());
+        validateAverageSpeed(career, command.officialDistance(), elapsedMinutes);
 
         TripType type = tripType(command.type());
         TripPaymentCategory category = paymentCategory(type, command.paymentCategory());
@@ -151,6 +158,32 @@ public class TripService implements TripOperations {
         }
         tripRepository.delete(trip);
         tripRepository.flush();
+    }
+
+    private void ensureEmployeePhase(CareerEntity career) {
+        if (career.getCurrentPhase() < 2) return;
+        throw conflict(
+                "PHASE1_EMPLOYMENT_ENDED",
+                "Employment ended",
+                "Employee trips cannot be registered after the career moved to Phase 2"
+        );
+    }
+
+    private void validateAverageSpeed(CareerEntity career, BigDecimal distance, long elapsedMinutes) {
+        if (distance == null) return;
+        BigDecimal limit = career.getGame() == CareerGame.ATS
+                ? rules.maxAverageSpeedMiles() : rules.maxAverageSpeedKilometers();
+        BigDecimal maximumDistance = limit.multiply(BigDecimal.valueOf(elapsedMinutes))
+                .divide(BigDecimal.valueOf(60), 2, RoundingMode.DOWN);
+        if (distance.compareTo(maximumDistance) > 0) {
+            throw new ApiProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "TRIP_DISTANCE_IMPOSSIBLE",
+                    "Trip distance impossible",
+                    "The distance cannot be covered in the informed time",
+                    Map.of("maximumDistance", maximumDistance)
+            );
+        }
     }
 
     private void validatePaymentEligibility(CareerEntity career, TripType type, TripPaymentCategory category) {

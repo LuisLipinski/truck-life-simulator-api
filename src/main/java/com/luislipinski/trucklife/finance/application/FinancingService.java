@@ -45,22 +45,24 @@ public class FinancingService implements FinancingOperations,FinancingPayrollOpe
     private final CareerRepository careerRepository;private final FinancialContractRepository contractRepository;
     private final FinancialInstallmentRepository installmentRepository;private final FinancialPaymentRepository paymentRepository;
     private final FinancialContractEventRepository eventRepository;private final FinancingPolicyCatalog policyCatalog;
-    private final LedgerWriter ledgerWriter;private final ObjectMapper objectMapper;private final Clock clock;
+    private final PersonalLoanLimitPolicy personalLoanLimitPolicy;private final LedgerWriter ledgerWriter;private final ObjectMapper objectMapper;private final Clock clock;
 
     public FinancingService(CareerRepository careerRepository,FinancialContractRepository contractRepository,FinancialInstallmentRepository installmentRepository,
             FinancialPaymentRepository paymentRepository,FinancialContractEventRepository eventRepository,FinancingPolicyCatalog policyCatalog,
-            LedgerWriter ledgerWriter,ObjectMapper objectMapper,Clock clock){this.careerRepository=careerRepository;this.contractRepository=contractRepository;
+            PersonalLoanLimitPolicy personalLoanLimitPolicy,LedgerWriter ledgerWriter,ObjectMapper objectMapper,Clock clock){this.careerRepository=careerRepository;this.contractRepository=contractRepository;
         this.installmentRepository=installmentRepository;this.paymentRepository=paymentRepository;this.eventRepository=eventRepository;
-        this.policyCatalog=policyCatalog;this.ledgerWriter=ledgerWriter;this.objectMapper=objectMapper;this.clock=clock;}
+        this.policyCatalog=policyCatalog;this.personalLoanLimitPolicy=personalLoanLimitPolicy;this.ledgerWriter=ledgerWriter;this.objectMapper=objectMapper;this.clock=clock;}
 
     @Override @Transactional(readOnly=true)
     public List<Offer> offers(UUID userId,CareerGame game,UUID careerId,FinancialProductType productType,BigDecimal requestedAmount,
-                              String jurisdictionCountryCode,String jurisdictionStateCode){CareerEntity career=ownedCareer(userId,game,careerId);try{return policyCatalog.offers(career,productType,requestedAmount,jurisdictionCountryCode,jurisdictionStateCode);}catch(IllegalArgumentException ex){throw policyUnavailable(ex);}}
+                              String jurisdictionCountryCode,String jurisdictionStateCode){CareerEntity career=ownedCareer(userId,game,careerId);List<Offer> offers;try{offers=policyCatalog.offers(career,productType,requestedAmount,jurisdictionCountryCode,jurisdictionStateCode);}catch(IllegalArgumentException ex){throw policyUnavailable(ex);}
+        return productType==FinancialProductType.PERSONAL_LOAN?personalLoanLimitPolicy.affordable(career,offers):offers;}
 
     @Override @Transactional
     public ContractDetails create(UUID userId,CareerGame game,UUID careerId,CreateContractCommand command){CareerEntity career=lockedCareer(userId,game,careerId);
         FinancialContractEntity existing=contractRepository.findByOriginationOperationId(command.operationId()).orElse(null);if(existing!=null){if(!existing.getCareerId().equals(careerId))throw conflict("FINANCING_OPERATION_ID_CONFLICT","Operation identifier conflict","The supplied operationId already belongs to another career");return details(existing);}
         validateContext(career,command.expectedOperationalWeek(),command.expectedPayrollMonth());BigDecimal before=validateExpectedBalance(career,command.expectedBalance());Offer offer;try{offer=policyCatalog.offer(career,command.productType(),command.requestedAmount(),command.termPeriods(),command.jurisdictionCountryCode(),command.jurisdictionStateCode());}catch(IllegalArgumentException ex){throw policyUnavailable(ex);}
+        if(offer.productType()==FinancialProductType.PERSONAL_LOAN)personalLoanLimitPolicy.ensureAffordable(career,offer);
         ledgerWriter.ensureOpeningBalance(careerId,before,career.getDisplayCurrency(),game==CareerGame.ETS2?1:null,career.getCreatedAt());
         if(offer.productType()==FinancialProductType.VEHICLE_FINANCING&&before.compareTo(offer.downPayment())<0)throw conflict("FINANCING_DOWN_PAYMENT_INSUFFICIENT","Insufficient balance for down payment","The current career balance cannot cover the server-calculated down payment");
         Instant now=clock.instant();UUID contractId=UUID.randomUUID();FinancialContractEntity contract=new FinancialContractEntity(contractId,careerId,command.operationId(),offer.productType(),

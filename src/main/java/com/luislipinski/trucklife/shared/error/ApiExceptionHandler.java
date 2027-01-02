@@ -86,13 +86,15 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ApiProblemException.class)
     ProblemDetail handleApiProblem(ApiProblemException exception, HttpServletRequest request) {
-        return problem(
+        ProblemDetail problem = problem(
                 exception.status(),
                 exception.code(),
                 exception.title(),
                 exception.getMessage(),
                 request
         );
+        exception.properties().forEach(problem::setProperty);
+        return problem;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

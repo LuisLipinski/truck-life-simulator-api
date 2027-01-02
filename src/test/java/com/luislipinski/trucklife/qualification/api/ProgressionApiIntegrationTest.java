@@ -43,7 +43,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        // These tests reach the promotion goals with a single trip, so the speed rule is out of the way here.
+        "career-rules.max-average-speed-miles=1000000",
+        "career-rules.max-average-speed-kilometers=1000000"
+})
 @AutoConfigureRestTestClient
 @ActiveProfiles("test")
 @Testcontainers
