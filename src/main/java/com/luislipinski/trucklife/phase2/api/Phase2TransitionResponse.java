@@ -1,7 +1,7 @@
 package com.luislipinski.trucklife.phase2.api;
 
 import com.luislipinski.trucklife.phase2.application.Phase2TransitionOperations;
-import com.luislipinski.trucklife.phase2.application.SettlementItem;
+import com.luislipinski.trucklife.payroll.application.SettlementItem;
 import com.luislipinski.trucklife.phase2.domain.CarrierContractStatus;
 import com.luislipinski.trucklife.phase2.domain.Phase2AffiliationChoice;
 import com.luislipinski.trucklife.phase2.domain.Phase2TransitionStatus;

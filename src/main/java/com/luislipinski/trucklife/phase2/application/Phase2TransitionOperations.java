@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.phase2.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.payroll.application.SettlementItem;
 import com.luislipinski.trucklife.phase2.domain.Phase2AffiliationChoice;
 import com.luislipinski.trucklife.phase2.persistence.CarrierContractEntity;
 import com.luislipinski.trucklife.phase2.persistence.Phase2TransitionEntity;

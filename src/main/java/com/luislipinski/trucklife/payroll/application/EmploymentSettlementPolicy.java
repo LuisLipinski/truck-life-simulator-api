@@ -1,4 +1,4 @@
-package com.luislipinski.trucklife.phase2.application;
+package com.luislipinski.trucklife.payroll.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
@@ -13,27 +13,21 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
- * What the company owes a driver who resigns to run with an owned truck, following the home base rules.
+ * What the company owes a driver who resigns, following the home base rules.
  * Resigning does not give right to severance for dismissal; unused leave and proportional salaries are still owed.
  */
 @Component
-public class Phase2TerminationPolicyCatalog {
-    private static final String POLICY_VERSION = "phase2-voluntary-exit-2027-v2";
+public class EmploymentSettlementPolicy {
+    private static final String POLICY_VERSION = "voluntary-exit-2027-v1";
     private static final int WEEKS_PER_YEAR = 52;
     private static final BigDecimal MONTHS_PER_YEAR = BigDecimal.valueOf(12);
     private static final BigDecimal SEVERANCE_FUND_DIVISOR = new BigDecimal("13.5");
     private static final int RATIO_SCALE = 10;
 
-    public Settlement quote(
-            CareerEntity career,
-            int employmentStartOperationalWeek,
-            List<PayslipEntity> payslips
-    ) {
+    /** @param employment payslips paid by the company the driver is leaving */
+    public Settlement quote(CareerEntity career, List<PayslipEntity> employment) {
         EmploymentExitRules.Rule rule = EmploymentExitRules.forCareer(
                 career.getGame(), normalize(career.getCountryCode()), normalize(career.getStateCode()));
-        List<PayslipEntity> employment = payslips.stream()
-                .filter(payslip -> payslip.getEndOperationalWeek() >= employmentStartOperationalWeek)
-                .toList();
         int weeksWorked = weeksWorked(employment);
         int lastWeek = employment.stream().mapToInt(PayslipEntity::getEndOperationalWeek).max().orElse(0);
         // Leave and proportional salaries are settled every year, so only the last one is still open.
@@ -109,7 +103,7 @@ public class Phase2TerminationPolicyCatalog {
                                          BigDecimal yearGross, BigDecimal netRatio, List<SettlementItem> items) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("policyVersion", POLICY_VERSION);
-        snapshot.put("terminationReason", "VOLUNTARY_PHASE2_TRANSITION");
+        snapshot.put("terminationReason", career.getCurrentPhase() >= 2 ? "VOLUNTARY_PHASE2_TRANSITION" : "VOLUNTARY_EMPLOYER_CHANGE");
         snapshot.put("noticeAssumption", "NOTICE_SATISFIED_OR_MUTUAL_RELEASE");
         snapshot.put("game", career.getGame().name());
         snapshot.put("countryCode", career.getCountryCode());

@@ -52,6 +52,7 @@ class CareerServiceTest {
                 ownerLock,
                 eventRepository,
                 entitlements,
+                mock(EmployerExitSettlement.class),
                 mock(ObjectMapper.class),
                 Clock.fixed(NOW, ZoneOffset.UTC)
         );
