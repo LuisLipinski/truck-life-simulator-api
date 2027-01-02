@@ -81,6 +81,13 @@ identity:
       max-attempts: ${AUTH_REFRESH_RATE_LIMIT_ATTEMPTS:30}
       window: ${AUTH_REFRESH_RATE_LIMIT_WINDOW:PT1M}
 
+career-rules:
+  # Highest average speed accepted for a trip; above it the distance is impossible for the informed time.
+  max-average-speed-miles: ${CAREER_MAX_AVERAGE_SPEED_MILES:100}
+  max-average-speed-kilometers: ${CAREER_MAX_AVERAGE_SPEED_KILOMETERS:160}
+  # Share of the recent gross income that every open loan installment together may use.
+  personal-loan-income-share: ${CAREER_PERSONAL_LOAN_INCOME_SHARE:0.30}
+
 info:
   app:
     name: ${spring.application.name}

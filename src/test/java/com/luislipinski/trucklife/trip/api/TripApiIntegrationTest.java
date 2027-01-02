@@ -212,6 +212,10 @@ class TripApiIntegrationTest {
         invalidCategory.put("paymentCategory", "hazmat");
         expectTripProblem(token, career.id(), invalidCategory, "TRIP_PAYMENT_CATEGORY_INVALID");
 
+        Map<String, Object> impossibleDistance = loadedTrip();
+        impossibleDistance.put("officialDistance", new BigDecimal("400.01"));
+        expectTripProblem(token, career.id(), impossibleDistance, "TRIP_DISTANCE_IMPOSSIBLE");
+
         assertThat(tripRepository.count()).isZero();
     }
 

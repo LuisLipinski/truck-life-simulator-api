@@ -43,7 +43,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Default and delinquency need a debt larger than the income, which the loan limit would refuse.
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties="career-rules.personal-loan-income-share=1000")
 @AutoConfigureRestTestClient @ActiveProfiles("test") @Testcontainers
 class FinancingPayrollIntegrationTest {
     private static final String CAREERS="/api/v1/careers";

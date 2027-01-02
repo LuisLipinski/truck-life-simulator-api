@@ -1,0 +1,59 @@
+package com.luislipinski.trucklife.payroll.application;
+
+import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.persistence.CareerEntity;
+import com.luislipinski.trucklife.payroll.persistence.PayslipEntity;
+import com.luislipinski.trucklife.payroll.persistence.PayslipRepository;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/**
+ * Gross income a lender would consider for a career: weekly for ATS and monthly for ETS2.
+ */
+@Component
+public class PayrollReferenceIncome {
+
+    private static final int RECENT_PAYSLIPS = 4;
+
+    private final PayslipRepository payslipRepository;
+
+    public PayrollReferenceIncome(PayslipRepository payslipRepository) {
+        this.payslipRepository = payslipRepository;
+    }
+
+    /**
+     * Average gross of the most recent payslips, or the entry-level salary of the home base before the first payslip.
+     */
+    public BigDecimal grossPerPeriod(CareerEntity career) {
+        List<PayslipEntity> recent = payslipRepository
+                .findAllByCareerIdOrderByGeneratedAtDescIdDesc(career.getId()).stream()
+                .limit(RECENT_PAYSLIPS)
+                .toList();
+        if (recent.isEmpty()) return entryLevelGross(career);
+        return recent.stream()
+                .map(PayslipEntity::getGrossAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .divide(BigDecimal.valueOf(recent.size()), 2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal entryLevelGross(CareerEntity career) {
+        BigDecimal base = BigDecimal.ZERO;
+        if (career.getGame() == CareerGame.ATS) {
+            PayrollPolicyCatalog.StatePolicy policy = PayrollPolicyCatalog.ats(career.getStateCode());
+            if (policy != null) base = policy.weeklyGross();
+        } else {
+            PayrollPolicyCatalog.CountryPolicy policy = PayrollPolicyCatalog.ets2(career.getCountryCode());
+            if (policy != null) base = policy.level1Gross();
+        }
+        return base
+                .multiply(orOne(career.getCitySalaryFactor()))
+                .multiply(orOne(career.getExchangeRate()))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal orOne(BigDecimal value) {
+        return value == null ? BigDecimal.ONE : value;
+    }
+}
