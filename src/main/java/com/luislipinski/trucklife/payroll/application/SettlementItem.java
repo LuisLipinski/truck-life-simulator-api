@@ -1,4 +1,4 @@
-package com.luislipinski.trucklife.phase2.application;
+package com.luislipinski.trucklife.payroll.application;
 
 import java.math.BigDecimal;
 

@@ -1,4 +1,4 @@
-package com.luislipinski.trucklife.phase2.application;
+package com.luislipinski.trucklife.payroll.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,15 +12,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-class Phase2TerminationPolicyCatalogTest {
-    private final Phase2TerminationPolicyCatalog catalog = new Phase2TerminationPolicyCatalog();
+class EmploymentSettlementPolicyTest {
+    private final EmploymentSettlementPolicy policy = new EmploymentSettlementPolicy();
 
     @Test
     void statesThatTreatVacationAsWagesPayTheUnusedPartAfterTaxes() {
         for (String state : List.of("CA", "CO", "IL", "LA", "MT", "NE", "NM")) {
             CareerEntity career = career(CareerGame.ATS, "US", state, "USD");
 
-            var result = catalog.quote(career, 1, List.of(
+            var result = policy.quote(career, List.of(
                     payslip(career.getId(), CareerGame.ATS, 1, null, "1300.00", "325.00", "USD", 1, 1)
             ));
 
@@ -36,7 +36,7 @@ class Phase2TerminationPolicyCatalogTest {
         for (String state : List.of("AZ", "AR", "ID", "IA", "KS", "MO", "NV", "OK", "OR", "TX", "UT", "WA", "WY")) {
             CareerEntity career = career(CareerGame.ATS, "US", state, "USD");
 
-            var result = catalog.quote(career, 1, List.of(
+            var result = policy.quote(career, List.of(
                     payslip(career.getId(), CareerGame.ATS, 1, null, "1300.00", "325.00", "USD", 1, 1)
             ));
 
@@ -47,11 +47,10 @@ class Phase2TerminationPolicyCatalogTest {
     }
 
     @Test
-    void italyPaysLeaveThirteenthSalaryAndTfrFromTheCurrentEmploymentOnly() {
+    void italyPaysLeaveThirteenthSalaryAndTfr() {
         CareerEntity career = career(CareerGame.ETS2, "IT", null, "EUR");
 
-        var result = catalog.quote(career, 3, List.of(
-                payslip(career.getId(), CareerGame.ETS2, null, 1, "2700.00", "0.00", "EUR", 1, 2),
+        var result = policy.quote(career, List.of(
                 payslip(career.getId(), CareerGame.ETS2, null, 2, "2700.00", "0.00", "EUR", 3, 5),
                 payslip(career.getId(), CareerGame.ETS2, null, 3, "2700.00", "0.00", "EUR", 6, 9)
         ));
@@ -69,7 +68,7 @@ class Phase2TerminationPolicyCatalogTest {
     void leaveAndProportionalSalariesOnlyCoverTheLastYear() {
         CareerEntity career = career(CareerGame.ETS2, "PT", null, "EUR");
 
-        var result = catalog.quote(career, 1, List.of(
+        var result = policy.quote(career, List.of(
                 payslip(career.getId(), CareerGame.ETS2, null, 1, "1200.00", "0.00", "EUR", 1, 4),
                 payslip(career.getId(), CareerGame.ETS2, null, 2, "1200.00", "0.00", "EUR", 57, 60)
         ));
@@ -84,11 +83,11 @@ class Phase2TerminationPolicyCatalogTest {
         CareerEntity dutch = career(CareerGame.ETS2, "NL", null, "EUR");
         CareerEntity danish = career(CareerGame.ETS2, "DK", null, "DKK");
 
-        assertThat(catalog.quote(dutch, 1, List.of(
+        assertThat(policy.quote(dutch, List.of(
                 payslip(dutch.getId(), CareerGame.ETS2, null, 1, "2600.00", "0.00", "EUR", 1, 4))).items()).containsExactly(
                 item(SettlementItem.Code.UNUSED_LEAVE, "200.00"),
                 item(SettlementItem.Code.HOLIDAY_ALLOWANCE, "208.00"));
-        assertThat(catalog.quote(danish, 1, List.of(
+        assertThat(policy.quote(danish, List.of(
                 payslip(danish.getId(), CareerGame.ETS2, null, 1, "20000.00", "0.00", "DKK", 1, 4))).items()).containsExactly(
                 item(SettlementItem.Code.UNUSED_LEAVE, "2500.00"));
     }
@@ -98,8 +97,8 @@ class Phase2TerminationPolicyCatalogTest {
         CareerEntity career = career(CareerGame.ETS2, "TR", null, "TRY");
         PayslipEntity firstMonth = payslip(career.getId(), CareerGame.ETS2, null, 1, "30000.00", "0.00", "TRY", 1, 4);
 
-        var beforeOneYear = catalog.quote(career, 1, List.of(firstMonth));
-        var afterOneYear = catalog.quote(career, 1, List.of(
+        var beforeOneYear = policy.quote(career, List.of(firstMonth));
+        var afterOneYear = policy.quote(career, List.of(
                 payslip(career.getId(), CareerGame.ETS2, null, 1, "390000.00", "0.00", "TRY", 1, 52)));
 
         assertThat(beforeOneYear.amount()).isEqualByComparingTo("0.00");
@@ -113,8 +112,8 @@ class Phase2TerminationPolicyCatalogTest {
                 "NO", "SE", "FI", "EE", "LV", "LT", "RO", "BG", "SI", "HR", "BA", "RS", "ME", "XK", "MK", "AL", "GR")) {
             CareerEntity career = career(CareerGame.ETS2, country, null, "EUR");
 
-            assertThat(catalog.quote(career, 1, List.of()).amount()).as(country).isEqualByComparingTo("0.00");
-            var result = catalog.quote(career, 1, List.of(
+            assertThat(policy.quote(career, List.of()).amount()).as(country).isEqualByComparingTo("0.00");
+            var result = policy.quote(career, List.of(
                     payslip(career.getId(), CareerGame.ETS2, null, 1, "2000.00", "400.00", "EUR", 1, 4)));
             assertThat(result.amount()).as(country).isPositive();
             assertThat(result.policySource()).as(country).startsWith("https://").hasSizeLessThanOrEqualTo(500);

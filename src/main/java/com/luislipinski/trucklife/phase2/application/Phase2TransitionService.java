@@ -1,16 +1,11 @@
 package com.luislipinski.trucklife.phase2.application;
 
-import com.luislipinski.trucklife.career.domain.CareerEventType;
 import com.luislipinski.trucklife.career.domain.CareerGame;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
-import com.luislipinski.trucklife.career.persistence.CareerEventRepository;
 import com.luislipinski.trucklife.career.persistence.CareerRepository;
-import com.luislipinski.trucklife.ledger.application.LedgerEntryDraft;
-import com.luislipinski.trucklife.ledger.application.LedgerWriter;
-import com.luislipinski.trucklife.ledger.domain.LedgerEntryType;
-import com.luislipinski.trucklife.ledger.domain.LedgerSourceType;
-import com.luislipinski.trucklife.payroll.persistence.PayslipEntity;
-import com.luislipinski.trucklife.payroll.persistence.PayslipRepository;
+import com.luislipinski.trucklife.payroll.application.EmploymentSettlementPolicy;
+import com.luislipinski.trucklife.payroll.application.EmploymentSettlementService;
+import com.luislipinski.trucklife.payroll.application.SettlementItem;
 import com.luislipinski.trucklife.phase2.domain.Phase2AffiliationChoice;
 import com.luislipinski.trucklife.phase2.domain.Phase2TransitionStatus;
 import com.luislipinski.trucklife.phase2.persistence.CarrierContractEntity;
@@ -38,36 +33,27 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class Phase2TransitionService implements Phase2TransitionOperations {
     private final CareerRepository careerRepository;
-    private final CareerEventRepository eventRepository;
-    private final PayslipRepository payslipRepository;
     private final Phase2TransitionRepository transitionRepository;
     private final CarrierContractRepository carrierContractRepository;
-    private final Phase2TerminationPolicyCatalog terminationPolicyCatalog;
+    private final EmploymentSettlementService settlementService;
     private final Phase2JurisdictionCatalog jurisdictionCatalog;
-    private final LedgerWriter ledgerWriter;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
     public Phase2TransitionService(
             CareerRepository careerRepository,
-            CareerEventRepository eventRepository,
-            PayslipRepository payslipRepository,
             Phase2TransitionRepository transitionRepository,
             CarrierContractRepository carrierContractRepository,
-            Phase2TerminationPolicyCatalog terminationPolicyCatalog,
+            EmploymentSettlementService settlementService,
             Phase2JurisdictionCatalog jurisdictionCatalog,
-            LedgerWriter ledgerWriter,
             ObjectMapper objectMapper,
             Clock clock
     ) {
         this.careerRepository = careerRepository;
-        this.eventRepository = eventRepository;
-        this.payslipRepository = payslipRepository;
         this.transitionRepository = transitionRepository;
         this.carrierContractRepository = carrierContractRepository;
-        this.terminationPolicyCatalog = terminationPolicyCatalog;
+        this.settlementService = settlementService;
         this.jurisdictionCatalog = jurisdictionCatalog;
-        this.ledgerWriter = ledgerWriter;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -163,13 +149,6 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
 
         BigDecimal settlement = transition.getStatutorySettlementAmount().setScale(2, RoundingMode.UNNECESSARY);
         if (settlement.signum() > 0) {
-            ledgerWriter.ensureOpeningBalance(
-                    careerId,
-                    currentBalance,
-                    career.getDisplayCurrency(),
-                    game == CareerGame.ETS2 ? 1 : null,
-                    career.getCreatedAt()
-            );
             Map<String,Object> metadata = new LinkedHashMap<>();
             metadata.put("phase2TransitionId", transition.getId().toString());
             metadata.put("previousCompanyName", transition.getPreviousCompanyName());
@@ -177,27 +156,7 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
             metadata.put("policyVersion", transition.getPolicyVersion());
             metadata.put("terminationCountryCode", transition.getTerminationCountryCode());
             metadata.put("terminationStateCode", transition.getTerminationStateCode());
-            ledgerWriter.record(new LedgerEntryDraft(
-                    careerId,
-                    LedgerEntryType.BALANCE_ADJUSTMENT,
-                    LedgerSourceType.BALANCE_ADJUSTMENT,
-                    transition.getId(),
-                    18,
-                    career.getCurrentOperationalWeek(),
-                    game == CareerGame.ETS2 ? career.getCurrentPayrollMonth() : null,
-                    settlement,
-                    settlement,
-                    BigDecimal.ZERO.setScale(2),
-                    currentBalance,
-                    currentBalance.add(settlement),
-                    null,
-                    null,
-                    career.getDisplayCurrency(),
-                    "Acerto legal de desligamento — " + transition.getPreviousCompanyName(),
-                    metadata,
-                    now
-            ));
-            career.creditBalance(settlement, now);
+            settlementService.credit(career, transition.getId(), transition.getPreviousCompanyName(), settlement, metadata, now);
         }
 
         career.changeEmployer(carrierName, now);
@@ -210,9 +169,7 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
 
     private void refreshPendingSettlement(CareerEntity career, Phase2TransitionEntity transition) {
         if (transition.getStatus() == Phase2TransitionStatus.COMPLETED) return;
-        List<PayslipEntity> payslips = payslipRepository.findAllByCareerIdOrderByGeneratedAtDescIdDesc(career.getId());
-        Phase2TerminationPolicyCatalog.Settlement settlement =
-                terminationPolicyCatalog.quote(career, transition.getEmploymentStartOperationalWeek(), payslips);
+        EmploymentSettlementPolicy.Settlement settlement = settlementService.quote(career);
         String snapshotJson = json(settlement.snapshot());
         if (transition.getStatutorySettlementAmount().compareTo(settlement.amount()) == 0
                 && Objects.equals(transition.getPolicyVersion(), settlement.policyVersion())
@@ -246,15 +203,8 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
             return existing;
         }
 
-        int employmentStartWeek = eventRepository.findAllByCareerIdOrderByOperationalWeekAscRecordedAtAscIdAsc(career.getId()).stream()
-                .filter(event -> event.getType() == CareerEventType.EMPLOYER_CHANGED)
-                .mapToInt(event -> event.getOperationalWeek())
-                .reduce((first, second) -> second)
-                .orElse(1);
-
-        List<PayslipEntity> payslips = payslipRepository.findAllByCareerIdOrderByGeneratedAtDescIdDesc(career.getId());
-        Phase2TerminationPolicyCatalog.Settlement settlement =
-                terminationPolicyCatalog.quote(career, employmentStartWeek, payslips);
+        int employmentStartWeek = settlementService.employmentStartWeek(career.getId());
+        EmploymentSettlementPolicy.Settlement settlement = settlementService.quote(career);
 
         Instant now = clock.instant();
         String previousCompany = optionalCompany(career.getCompanyName());

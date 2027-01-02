@@ -36,6 +36,7 @@ public class CareerService implements CareerOperations {
     private final CareerOwnerLock ownerLock;
     private final CareerEventRepository eventRepository;
     private final EntitlementOperations entitlements;
+    private final EmployerExitSettlement exitSettlement;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -44,6 +45,7 @@ public class CareerService implements CareerOperations {
             CareerOwnerLock ownerLock,
             CareerEventRepository eventRepository,
             EntitlementOperations entitlements,
+            EmployerExitSettlement exitSettlement,
             ObjectMapper objectMapper,
             Clock clock
     ) {
@@ -51,6 +53,7 @@ public class CareerService implements CareerOperations {
         this.ownerLock = ownerLock;
         this.eventRepository = eventRepository;
         this.entitlements = entitlements;
+        this.exitSettlement = exitSettlement;
         this.objectMapper = objectMapper;
         this.clock = clock;
     }
@@ -197,22 +200,32 @@ public class CareerService implements CareerOperations {
             UUID careerId,
             ChangeCareerEmployerCommand command
     ) {
-        CareerEntity career = ownedCareer(userId, game, careerId);
+        CareerEntity career = lockedOwnedCareer(userId, game, careerId);
         requireCurrentVersion(career, command.version());
         DayOfWeek effectiveDay = effectiveDay(command.effectiveDay());
+        if (career.getCurrentPhase() >= 2) {
+            throw new ApiProblemException(
+                    HttpStatus.CONFLICT,
+                    "PHASE1_EMPLOYMENT_ENDED",
+                    "Employment ended",
+                    "A driver with an owned truck has no employer to change"
+            );
+        }
         String companyName = command.companyName().strip();
         if (Objects.equals(career.getCompanyName(), companyName)) {
             return career;
         }
 
         Instant now = clock.instant();
-        Map<String, Object> changes = Map.of(
-                "company",
-                change(textOrEmpty(career.getCompanyName()), companyName)
-        );
+        UUID eventId = UUID.randomUUID();
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("company", change(textOrEmpty(career.getCompanyName()), companyName));
+        Map<String, Object> settlement = exitSettlement.payOnEmployerChange(career, eventId, now);
+        if (!settlement.isEmpty()) changes.put("settlement", settlement);
         career.changeEmployer(companyName, now);
         flushCareer();
         recordEvent(
+                eventId,
                 career.getId(),
                 CareerEventType.EMPLOYER_CHANGED,
                 career.getCurrentOperationalWeek(),
@@ -336,9 +349,21 @@ public class CareerService implements CareerOperations {
             Instant recordedAt,
             Map<String, Object> changes
     ) {
+        recordEvent(UUID.randomUUID(), careerId, type, operationalWeek, effectiveDay, recordedAt, changes);
+    }
+
+    private void recordEvent(
+            UUID eventId,
+            UUID careerId,
+            CareerEventType type,
+            int operationalWeek,
+            DayOfWeek effectiveDay,
+            Instant recordedAt,
+            Map<String, Object> changes
+    ) {
         try {
             eventRepository.save(new CareerEventEntity(
-                    UUID.randomUUID(),
+                    eventId,
                     careerId,
                     type,
                     operationalWeek,
