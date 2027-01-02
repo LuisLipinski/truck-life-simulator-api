@@ -36,6 +36,55 @@ public class PayrollCalculator {
                 : mileage(game, context, safeTrips, time);
     }
 
+    /** Pays the Level 1 share of the salary plus the distance driven after the promotion. */
+    public Calculation calculate(CareerGame game, Context context, PayrollWork work) {
+        List<TripEntity> trips = new ArrayList<>(work.salariedTrips());
+        trips.addAll(work.mileageTrips());
+        if (context.currentLevel() <= 1 || work.salaryShare().signum() <= 0) return calculate(game, context, trips);
+        validateContext(game, context);
+
+        Settings settings = settings(game, context);
+        TimeSummary salariedTime = summarizeTime(game, work.salariedTrips());
+        TimeSummary periodTime = summarizeTime(game, trips);
+        BigDecimal salary = money(settings.level1Gross().multiply(work.salaryShare()));
+        BigDecimal overrunPay = money(settings.routeOverrunRate().multiply(bd(salariedTime.overrunMinutes()))
+                .divide(bd("60"), 12, RoundingMode.HALF_UP));
+        List<Line> lines = new ArrayList<>();
+        lines.add(new Line("BASE_SALARY", game == CareerGame.ATS ? "Weekly salary" : "Monthly salary",
+                PayslipLineType.EARNING, salary, work.salaryShare(), rate4(settings.level1Gross())));
+        if (overrunPay.signum() > 0) {
+            lines.add(new Line("ROUTE_OVERRUN", game == CareerGame.ATS ? "Route Overrun" : "Route overtime",
+                    PayslipLineType.EARNING, overrunPay,
+                    bd(salariedTime.overrunMinutes()).divide(bd("60"), 4, RoundingMode.HALF_UP),
+                    rate4(settings.routeOverrunRate())));
+        }
+        List<Line> mileageLines = mileageLines(game, context, work.mileageTrips());
+        lines.addAll(mileageLines);
+        BigDecimal gross = money(mileageLines.stream().map(Line::amount).reduce(salary.add(overrunPay), BigDecimal::add));
+
+        // Level 1 in Europe has no per diem, so only the days after the promotion count there.
+        int perDiemDays = game == CareerGame.ATS
+                ? periodTime.eligiblePerDiemDays()
+                : summarizeTime(game, work.mileageTrips()).eligiblePerDiemDays();
+        BigDecimal perDiem = money(settings.perDiemRate().multiply(bd(perDiemDays)));
+        if (perDiem.signum() > 0) {
+            lines.add(new Line("PER_DIEM", game == CareerGame.ATS ? "Per diem" : "International per diem",
+                    PayslipLineType.EARNING, perDiem, bd(perDiemDays), rate4(settings.perDiemRate())));
+        }
+        Map<String, BigDecimal> taxes = taxes(game, context, gross);
+        BigDecimal taxTotal = sum(taxes.values());
+        BigDecimal benefits = settings.benefits();
+        BigDecimal netSalary = money(gross.subtract(taxTotal).subtract(benefits));
+        BigDecimal deposit = money(netSalary.add(perDiem).max(BigDecimal.ZERO));
+        addTaxLines(lines, taxes);
+        if (benefits.signum() > 0) {
+            lines.add(new Line("BENEFITS", "Benefits", PayslipLineType.DEDUCTION, benefits, null, null));
+        }
+        return new Calculation(context.currentLevel(), gross, taxTotal, benefits, perDiem, netSalary, deposit,
+                totalDistance(trips), periodTime.elapsedMinutes(), periodTime.breakMinutes(), periodTime.workedMinutes(),
+                salariedTime.overrunMinutes(), salariedTime.dailyWorkBreakdown(), List.copyOf(lines));
+    }
+
     public Settings settings(CareerGame game, Context context) {
         validateContext(game, context);
         BigDecimal exchangeRate = context.exchangeRate();
@@ -121,24 +170,8 @@ public class PayrollCalculator {
     }
 
     private Calculation mileage(CareerGame game, Context context, List<TripEntity> trips, TimeSummary time) {
-        Map<TripPaymentCategory, BigDecimal> rates = payRates(game, context);
-        Map<TripPaymentCategory, BigDecimal> distances = new EnumMap<>(TripPaymentCategory.class);
-        for (TripPaymentCategory category : TripPaymentCategory.values()) distances.put(category, BigDecimal.ZERO);
-        for (TripEntity trip : trips) {
-            distances.merge(trip.getPaymentCategory(), nonNegative(trip.getOfficialDistance()), BigDecimal::add);
-        }
-        List<Line> lines = new ArrayList<>();
-        BigDecimal gross = BigDecimal.ZERO;
-        for (TripPaymentCategory category : TripPaymentCategory.values()) {
-            BigDecimal distance = distances.get(category);
-            if (distance.signum() <= 0) continue;
-            BigDecimal rate = rates.getOrDefault(category, BigDecimal.ZERO);
-            BigDecimal amount = money(distance.multiply(rate));
-            gross = gross.add(amount);
-            lines.add(new Line("MILEAGE_" + category.name(), mileageLabel(game, category),
-                    PayslipLineType.EARNING, amount, distance.setScale(2, RoundingMode.HALF_UP), rate4(rate)));
-        }
-        gross = money(gross);
+        List<Line> lines = new ArrayList<>(mileageLines(game, context, trips));
+        BigDecimal gross = money(lines.stream().map(Line::amount).reduce(BigDecimal.ZERO, BigDecimal::add));
         BigDecimal perDiemRate = perDiemRate(game, context);
         BigDecimal perDiem = money(perDiemRate.multiply(bd(time.eligiblePerDiemDays())));
         if (perDiem.signum() > 0) {
@@ -159,6 +192,25 @@ public class PayrollCalculator {
         return new Calculation(context.currentLevel(), gross, taxTotal, benefits, perDiem, netSalary, deposit,
                 totalDistance(trips), time.elapsedMinutes(), time.breakMinutes(), time.workedMinutes(),
                 time.overrunMinutes(), time.dailyWorkBreakdown(), List.copyOf(lines));
+    }
+
+    private List<Line> mileageLines(CareerGame game, Context context, List<TripEntity> trips) {
+        Map<TripPaymentCategory, BigDecimal> rates = payRates(game, context);
+        Map<TripPaymentCategory, BigDecimal> distances = new EnumMap<>(TripPaymentCategory.class);
+        for (TripPaymentCategory category : TripPaymentCategory.values()) distances.put(category, BigDecimal.ZERO);
+        for (TripEntity trip : trips) {
+            distances.merge(trip.getPaymentCategory(), nonNegative(trip.getOfficialDistance()), BigDecimal::add);
+        }
+        List<Line> lines = new ArrayList<>();
+        for (TripPaymentCategory category : TripPaymentCategory.values()) {
+            BigDecimal distance = distances.get(category);
+            if (distance.signum() <= 0) continue;
+            BigDecimal rate = rates.getOrDefault(category, BigDecimal.ZERO);
+            lines.add(new Line("MILEAGE_" + category.name(), mileageLabel(game, category),
+                    PayslipLineType.EARNING, money(distance.multiply(rate)),
+                    distance.setScale(2, RoundingMode.HALF_UP), rate4(rate)));
+        }
+        return lines;
     }
 
     private Map<TripPaymentCategory, BigDecimal> payRates(CareerGame game, Context context) {

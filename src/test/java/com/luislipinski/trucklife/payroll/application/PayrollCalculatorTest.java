@@ -50,6 +50,52 @@ class PayrollCalculatorTest {
     }
 
     @Test
+    void promotionWeekPaysTheSalaryUntilItAndTheDistanceAfterIt() {
+        TripEntity before = trip(DayOfWeek.MONDAY,"08:00",DayOfWeek.TUESDAY,"08:00",TripPaymentCategory.NORMAL,"300",0);
+        TripEntity after = trip(DayOfWeek.WEDNESDAY,"08:00",DayOfWeek.WEDNESDAY,"12:00",TripPaymentCategory.NORMAL,"100",0);
+        var context = context((short)2,"AZ","","USD","USD","1","1");
+
+        var result = calculator.calculate(CareerGame.ATS, context,
+                new PayrollWork(List.of(before), List.of(after), new BigDecimal("0.4000")));
+        var onlyAfter = calculator.calculate(CareerGame.ATS, context, List.of(after));
+
+        assertThat(line(result,"BASE_SALARY").amount()).isEqualByComparingTo("368.00");
+        assertThat(line(result,"BASE_SALARY").quantity()).isEqualByComparingTo("0.4");
+        assertThat(line(result,"BASE_SALARY").rate()).isEqualByComparingTo("920.00");
+        assertThat(line(result,"ROUTE_OVERRUN").amount()).isEqualByComparingTo("184.00");
+        assertThat(line(result,"MILEAGE_NORMAL").quantity()).isEqualByComparingTo("100.00");
+        assertThat(line(result,"MILEAGE_NORMAL").amount()).isEqualByComparingTo(onlyAfter.gross());
+        assertThat(result.gross()).isEqualByComparingTo(new BigDecimal("552.00").add(onlyAfter.gross()));
+        assertThat(result.totalDistance()).isEqualByComparingTo("400.00");
+        assertThat(result.benefits()).isEqualByComparingTo("36.00");
+        assertThat(result.deposit()).isEqualByComparingTo(result.netSalary().add(result.perDiem()));
+    }
+
+    @Test
+    void europeanPromotionMonthOnlyCountsPerDiemAfterThePromotion() {
+        TripEntity before = trip(1,DayOfWeek.MONDAY,"08:00",DayOfWeek.WEDNESDAY,"08:00",TripPaymentCategory.NORMAL,"900",0);
+        TripEntity after = trip(4,DayOfWeek.MONDAY,"08:00",DayOfWeek.TUESDAY,"12:00",TripPaymentCategory.NORMAL,"500",0);
+        var context = context((short)2,"","DE","EUR","EUR","1","1");
+
+        var result = calculator.calculate(CareerGame.ETS2, context,
+                new PayrollWork(List.of(before), List.of(after), new BigDecimal("0.7500")));
+        var onlyAfter = calculator.calculate(CareerGame.ETS2, context, List.of(after));
+
+        assertThat(line(result,"BASE_SALARY").amount()).isEqualByComparingTo("2100.00");
+        assertThat(result.perDiem()).isEqualByComparingTo(onlyAfter.perDiem());
+    }
+
+    @Test
+    void periodWithoutSalaryPaysOnlyTheDistance() {
+        TripEntity trip = trip(DayOfWeek.MONDAY,"08:00",DayOfWeek.MONDAY,"12:00",TripPaymentCategory.NORMAL,"100",0);
+        var context = context((short)2,"AZ","","USD","USD","1","1");
+
+        var result = calculator.calculate(CareerGame.ATS, context, new PayrollWork(List.of(), List.of(trip), BigDecimal.ZERO));
+
+        assertThat(result).isEqualTo(calculator.calculate(CareerGame.ATS, context, List.of(trip)));
+    }
+
+    @Test
     void usesCalendarlessScheduleAndSuggestedEts2Breaks() {
         var result = calculator.calculate(CareerGame.ETS2, context((short)1,"","DE","EUR","EUR","1","1"),
                 List.of(trip(DayOfWeek.SUNDAY,"20:00",DayOfWeek.MONDAY,"07:00",TripPaymentCategory.NORMAL,"100",null)));
@@ -114,6 +160,9 @@ class PayrollCalculatorTest {
                 context((short)1,"","DE","GBP","GBP","1","1"), List.of())).isInstanceOf(IllegalArgumentException.class);
     }
 
+    private PayrollCalculator.Line line(PayrollCalculator.Calculation result, String code) {
+        return result.lines().stream().filter(line -> line.code().equals(code)).findFirst().orElseThrow();
+    }
     private PayrollCalculator.Context context(short level,String state,String country,String base,String display,String rate,String factor) {
         return new PayrollCalculator.Context(level,state,country,base,display,new BigDecimal(rate),new BigDecimal(factor));
     }

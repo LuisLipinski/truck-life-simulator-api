@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.phase2.api;
 
 import com.luislipinski.trucklife.phase2.application.Phase2TransitionOperations;
+import com.luislipinski.trucklife.phase2.application.SettlementItem;
 import com.luislipinski.trucklife.phase2.domain.CarrierContractStatus;
 import com.luislipinski.trucklife.phase2.domain.Phase2AffiliationChoice;
 import com.luislipinski.trucklife.phase2.domain.Phase2TransitionStatus;
@@ -9,6 +10,7 @@ import com.luislipinski.trucklife.phase2.persistence.Phase2TransitionEntity;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record Phase2TransitionResponse(
@@ -22,6 +24,7 @@ public record Phase2TransitionResponse(
         int terminationOperationalWeek,
         DayOfWeek terminationEffectiveDay,
         BigDecimal statutorySettlementAmount,
+        List<SettlementItem> settlementItems,
         String displayCurrency,
         String policyVersion,
         String policySource,
@@ -46,6 +49,7 @@ public record Phase2TransitionResponse(
                 transition.getTerminationOperationalWeek(),
                 transition.getTerminationEffectiveDay(),
                 transition.getStatutorySettlementAmount(),
+                details.settlementItems(),
                 transition.getDisplayCurrency(),
                 transition.getPolicyVersion(),
                 transition.getPolicySource(),

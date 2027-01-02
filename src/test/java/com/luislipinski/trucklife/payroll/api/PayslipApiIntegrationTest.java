@@ -123,6 +123,34 @@ class PayslipApiIntegrationTest {
     }
 
     @Test
+    void promotionOnlyChangesThePayOfTheTripsMadeAfterIt() {
+        UserEntity owner = saveUser("promotion-payslip@example.com");
+        String token = accessToken(owner);
+        CareerResponse career = createCareer(token, CareerGame.ATS, "Promoted Driver");
+        createTrip(token, career.id(), CareerGame.ATS, overnightTrip("100.00"));
+        var persisted = careerRepository.findById(career.id()).orElseThrow();
+        persisted.promoteTo((short) 2, Instant.now());
+        careerRepository.saveAndFlush(persisted);
+        Map<String, Object> afterPromotion = overnightTrip("200.00");
+        afterPromotion.put("departureDay", "wednesday");
+        afterPromotion.put("arrivalDay", "thursday");
+        createTrip(token, career.id(), CareerGame.ATS, afterPromotion);
+
+        restTestClient.get().uri(payslipsBase(career.id()) + "/preview?game=ATS")
+                .headers(headers -> headers.setBearerAuth(token)).exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.lines[0].code").isEqualTo("BASE_SALARY");
+        PayslipResponse payslip = generate(token, career.id(), CareerGame.ATS, Map.of("expectedOperationalWeek", 1));
+
+        assertThat(payslip.lines()).filteredOn(line -> line.code().equals("BASE_SALARY")).singleElement().satisfies(line -> {
+            assertThat(line.amount()).isEqualByComparingTo("386.40");
+            assertThat(line.quantity()).isEqualByComparingTo("0.4");
+            assertThat(line.rate()).isEqualByComparingTo("966.00");
+        });
+        assertThat(payslip.lines()).filteredOn(line -> line.code().equals("MILEAGE_NORMAL")).singleElement()
+                .satisfies(line -> assertThat(line.quantity()).isEqualByComparingTo("200.00"));
+    }
+
+    @Test
     void paysOnlyTheTripsAlreadyDrivenAsEmployeeAfterPhase2Starts() {
         UserEntity owner = saveUser("phase2-payslip@example.com");
         String token = accessToken(owner);

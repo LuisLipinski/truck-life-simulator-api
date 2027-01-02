@@ -6,6 +6,7 @@ import com.luislipinski.trucklife.phase2.persistence.CarrierContractEntity;
 import com.luislipinski.trucklife.phase2.persistence.Phase2TransitionEntity;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.util.List;
 import java.util.UUID;
 
 public interface Phase2TransitionOperations {
@@ -26,6 +27,7 @@ public interface Phase2TransitionOperations {
     record Details(
             Phase2TransitionEntity transition,
             CarrierContractEntity carrierContract,
+            List<SettlementItem> settlementItems,
             BigDecimal currentBalance,
             boolean replay
     ) {}

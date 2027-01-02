@@ -112,7 +112,8 @@ class Phase2TransitionApiIntegrationTest {
         assertThat(pending.previousCompanyName()).isEqualTo("Road Logistics");
         assertThat(pending.terminationStateCode()).isEqualTo("AZ");
         assertThat(pending.statutorySettlementAmount()).isEqualByComparingTo("0.00");
-        assertThat(pending.policySource()).contains("dol.gov");
+        assertThat(pending.settlementItems()).isEmpty();
+        assertThat(pending.policySource()).contains("justia.com");
         assertThat(pending.carrierContract()).isNull();
 
         UUID operationId = UUID.randomUUID();
@@ -148,7 +149,7 @@ class Phase2TransitionApiIntegrationTest {
     }
 
     @Test
-    void italyTransitionQuotesAndCreditsSimplifiedTfrThenKeepsCarrierCountrySeparateFromHomeBase() {
+    void italyTransitionCreditsLeaveThirteenthSalaryAndTfrThenKeepsCarrierCountrySeparateFromHomeBase() {
         UserEntity owner = saveUser("phase2-it@example.com");
         String token = token(owner);
         CareerResponse career = createCareer(token, "ETS2", "10000.00", "EUR", "IT", null, "Milano");
@@ -157,7 +158,9 @@ class Phase2TransitionApiIntegrationTest {
         payslipRepository.saveAndFlush(payslip(career.id(), "2700.00"));
 
         Phase2TransitionResponse pending = get(token, career.id(), "ETS2");
-        assertThat(pending.statutorySettlementAmount()).isEqualByComparingTo("200.00");
+        assertThat(pending.statutorySettlementAmount()).isEqualByComparingTo("632.69");
+        assertThat(pending.settlementItems()).extracting(item -> item.code().name() + " " + item.amount().toPlainString())
+                .containsExactly("UNUSED_LEAVE 207.69", "EXTRA_MONTHLY_PAY 225.00", "SEVERANCE_FUND 200.00");
         assertThat(pending.policySource()).contains("lavoro.gov.it");
         assertThat(pending.terminationCountryCode()).isEqualTo("IT");
 
@@ -170,7 +173,8 @@ class Phase2TransitionApiIntegrationTest {
         request.put("expectedBalance", new BigDecimal("10000.00"));
 
         Phase2TransitionResponse completed = complete(token, career.id(), "ETS2", request);
-        assertThat(completed.currentBalance()).isEqualByComparingTo("10200.00");
+        assertThat(completed.currentBalance()).isEqualByComparingTo("10632.69");
+        assertThat(completed.settlementItems()).hasSize(3);
         assertThat(completed.carrierContract().jurisdictionCountryCode()).isEqualTo("DE");
         assertThat(completed.carrierContract().jurisdictionStateCode()).isNull();
         assertThat(completed.carrierContract().compensationRuleKey()).isEqualTo("ETS2:DE");
