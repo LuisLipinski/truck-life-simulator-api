@@ -20,6 +20,8 @@ public record CreateTripCommand(
         String truckMake,
         String truckModel,
         BigDecimal odometerStart,
-        BigDecimal odometerEnd
+        BigDecimal odometerEnd,
+        String courierCargo,
+        Integer customerRating
 ) {
 }

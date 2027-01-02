@@ -9,7 +9,7 @@ import java.util.UUID;
 public interface EmployerExitSettlement {
 
     /**
-     * Credits what the current company owes to the career balance.
+     * Credits what the current company owes to the career balance and charges the CDL course it paid, when still due.
      *
      * @param eventId career event that records the change of company
      * @return details to keep in the event, empty when nothing is owed

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
 import com.luislipinski.trucklife.payroll.domain.PayslipLineType;
+import com.luislipinski.trucklife.trip.domain.CourierCargo;
 import com.luislipinski.trucklife.trip.domain.TripPaymentCategory;
 import com.luislipinski.trucklife.trip.domain.TripSource;
 import com.luislipinski.trucklife.trip.domain.TripType;
@@ -31,6 +32,25 @@ class PayrollCalculatorTest {
         assertThat(result.deposit()).isEqualByComparingTo(result.netSalary().add(result.perDiem()));
         assertThat(result.lines()).extracting(PayrollCalculator.Line::code)
                 .contains("BASE_SALARY","ROUTE_OVERRUN","PER_DIEM","FEDERAL_TAX","BENEFITS");
+    }
+
+    @Test
+    void courierEarnsAShareOfTheTruckerSalaryAndABonusForGoodRatings() {
+        List<TripEntity> praised = List.of(
+                delivery(DayOfWeek.MONDAY, 5), delivery(DayOfWeek.TUESDAY, 5), delivery(DayOfWeek.WEDNESDAY, 4));
+        var result = calculator.calculate(CareerGame.ATS, courier(), praised);
+        assertThat(line(result, "BASE_SALARY").amount()).isEqualByComparingTo("739.20");
+        assertThat(line(result, "CUSTOMER_BONUS").amount()).isEqualByComparingTo("36.96");
+        assertThat(line(result, "CUSTOMER_BONUS").quantity()).isEqualByComparingTo("4.67");
+        assertThat(result.gross()).isEqualByComparingTo("776.16");
+        assertThat(calculator.settings(CareerGame.ATS, courier()).level1Gross()).isEqualByComparingTo("739.20");
+        assertThat(calculator.settings(CareerGame.ATS, courier()).routeOverrunRate()).isEqualByComparingTo("18.48");
+
+        assertThat(calculator.calculate(CareerGame.ATS, courier(), praised.subList(0, 2)).lines())
+                .extracting(PayrollCalculator.Line::code).doesNotContain("CUSTOMER_BONUS");
+        assertThat(calculator.calculate(CareerGame.ATS, courier(), List.of(
+                delivery(DayOfWeek.MONDAY, 5), delivery(DayOfWeek.TUESDAY, 4), delivery(DayOfWeek.WEDNESDAY, 4))).lines())
+                .extracting(PayrollCalculator.Line::code).doesNotContain("CUSTOMER_BONUS");
     }
 
     @Test
@@ -165,6 +185,14 @@ class PayrollCalculatorTest {
     }
     private PayrollCalculator.Context context(short level,String state,String country,String base,String display,String rate,String factor) {
         return new PayrollCalculator.Context(level,state,country,base,display,new BigDecimal(rate),new BigDecimal(factor));
+    }
+    private PayrollCalculator.Context courier() {
+        return new PayrollCalculator.Context((short)1,"TX","","USD","USD",BigDecimal.ONE,BigDecimal.ONE,null,null,null,null,(short)0);
+    }
+    private TripEntity delivery(DayOfWeek day,int rating) {
+        TripEntity trip=trip(day,"08:00",day,"11:00",TripPaymentCategory.NORMAL,"120",0);
+        trip.registerDelivery(CourierCargo.DOCUMENTS,(short)rating);
+        return trip;
     }
     private TripEntity trip(DayOfWeek departureDay,String departureTime,DayOfWeek arrivalDay,String arrivalTime,
                             TripPaymentCategory category,String distance,Integer breakMinutes) {

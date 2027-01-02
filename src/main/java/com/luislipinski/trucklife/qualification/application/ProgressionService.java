@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.qualification.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.career.persistence.CareerRepository;
 import com.luislipinski.trucklife.ledger.application.LedgerEntryDraft;
@@ -43,6 +44,7 @@ public class ProgressionService implements ProgressionOperations {
     @Override @Transactional
     public Status promote(UUID userId,CareerGame game,UUID careerId,int expectedOperationalWeek,short expectedCurrentLevel,short targetLevel,boolean academyCompleted){
         CareerEntity career=lockedOwnedCareer(userId,game,careerId);preconditions(career,expectedOperationalWeek,expectedCurrentLevel);
+        if(CourierPolicy.isCourier(career.getCurrentPhase()))throw conflict("PHASE0_PROMOTION_UNAVAILABLE","Promotion unavailable","A courier needs the CDL before the trucker promotions");
         if(!academyCompleted)throw badRequest("ACADEMY_CONFIRMATION_REQUIRED","Academy confirmation required","The completed Driving Academy module must be confirmed before promotion");
         if(targetLevel!=expectedCurrentLevel+1||targetLevel<2||targetLevel>3)throw conflict("PROMOTION_LEVEL_INVALID","Promotion level invalid","Promotions must advance exactly one level from the current career level");
         QualificationPolicyCatalog.Policy policy=policy(career);QualificationPolicyCatalog.Promotion promotion=policy.promotion(targetLevel);

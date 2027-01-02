@@ -22,7 +22,7 @@ class PostgresMigrationTest {
     @Container @ServiceConnection static final PostgreSQLContainer POSTGRES=new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
     @Autowired JdbcTemplate jdbcTemplate;@Autowired RestTestClient restTestClient;
 
-    @Test void appliesAllDomainMigrationsThroughPhase2TransitionV21(){
+    @Test void appliesAllDomainMigrationsThroughPhase0CourierV22(){
         Integer tableCount=jdbcTemplate.queryForObject("""
                 SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN (
                 'platform_metadata','users','refresh_tokens','user_action_tokens','careers','career_events','trips','payroll_periods','payslips','payslip_lines',
@@ -30,7 +30,7 @@ class PostgresMigrationTest {
                 'financial_contracts','financial_installments','financial_payments','financial_contract_events','career_import_operations','career_import_archives','trip_drafts','plans','plan_features','subscriptions','career_vehicles','phase2_transitions','carrier_contracts')
                 """,Integer.class);
         String latest=jdbcTemplate.queryForObject("SELECT version FROM flyway_schema_history WHERE success=TRUE AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1",String.class);
-        assertThat(tableCount).isEqualTo(32);assertThat(latest).isEqualTo("21");
+        assertThat(tableCount).isEqualTo(32);assertThat(latest).isEqualTo("22");
         assertThat(columns("careers")).contains("current_phase","current_operational_week","current_payroll_month","dangerous_goods_qualified",
                 "payroll_level1_gross_override","payroll_route_overrun_rate_override","payroll_benefits_override","payroll_per_diem_rate_override");
         assertThat(columns("payslips")).contains("incident_deduction_amount","reserve_interest_amount","reserve_contribution_amount","balance_credit_amount","context_snapshot_json");
@@ -78,7 +78,7 @@ class PostgresMigrationTest {
     @Test void exposesTheAppliedFlywayStateWithoutSensitiveDatabaseData(){
         restTestClient.get().uri("/actuator/info").exchange().expectStatus().isOk().expectBody()
                 .jsonPath("$.app.commit").isEqualTo("test-commit").jsonPath("$.app.branch").isEqualTo("test-branch")
-                .jsonPath("$.databaseSchema.currentVersion").isEqualTo("21").jsonPath("$.databaseSchema.pendingMigrations").isEqualTo(0);
+                .jsonPath("$.databaseSchema.currentVersion").isEqualTo("22").jsonPath("$.databaseSchema.pendingMigrations").isEqualTo(0);
     }
 
     private List<String> columns(String table){return jdbcTemplate.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=? ORDER BY ordinal_position",String.class,table);}

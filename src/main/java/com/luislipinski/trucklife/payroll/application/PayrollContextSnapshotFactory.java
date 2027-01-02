@@ -19,6 +19,7 @@ final class PayrollContextSnapshotFactory {
 
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("currentLevel", career.getCurrentLevel());
+        snapshot.put("careerPhase", career.getCurrentPhase());
         snapshot.put("companyName", textOrEmpty(career.getCompanyName()));
         snapshot.put("stateCode", textOrEmpty(career.getStateCode()));
         snapshot.put("countryCode", textOrEmpty(career.getCountryCode()));

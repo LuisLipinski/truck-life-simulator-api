@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.vehicle.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.career.persistence.CareerRepository;
 import com.luislipinski.trucklife.finance.application.FinancingJurisdictionCatalog;
@@ -111,6 +112,13 @@ public class VehicleService implements VehicleOperations {
         }
 
         CareerEntity career = lockedCareer(userId, game, careerId);
+        if (CourierPolicy.isCourier(career.getCurrentPhase())) {
+            throw conflict(
+                    "PHASE0_TRUCK_UNAVAILABLE",
+                    "Truck purchase unavailable",
+                    "A courier needs the CDL before buying a truck"
+            );
+        }
         if (vehicleRepository.existsByCareerIdAndStatus(careerId, VehicleStatus.ACTIVE)) {
             throw conflict(
                     "FIRST_TRUCK_ALREADY_ACQUIRED",

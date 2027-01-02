@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.trip.api;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.trip.domain.CourierCargo;
 import com.luislipinski.trucklife.trip.domain.TripPaymentCategory;
 import com.luislipinski.trucklife.trip.domain.TripSource;
 import com.luislipinski.trucklife.trip.domain.TripType;
@@ -39,6 +40,9 @@ public record TripResponse(
         BigDecimal odometerEnd,
         BigDecimal odometerDistance,
         TripSource source,
+        short careerPhase,
+        CourierCargo courierCargo,
+        Short customerRating,
         Map<String, Object> employerSnapshot,
         Map<String, Object> baseSnapshot,
         Instant createdAt,
@@ -74,6 +78,9 @@ public record TripResponse(
                 trip.getOdometerEnd(),
                 odometerDistance(trip),
                 trip.getSource(),
+                trip.getCareerPhase(),
+                trip.getCourierCargo(),
+                trip.getCustomerRating(),
                 snapshot(trip.getEmployerSnapshotJson(), objectMapper),
                 snapshot(trip.getBaseSnapshotJson(), objectMapper),
                 trip.getCreatedAt(),

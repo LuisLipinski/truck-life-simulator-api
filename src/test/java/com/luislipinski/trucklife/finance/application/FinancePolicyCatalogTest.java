@@ -31,5 +31,12 @@ class FinancePolicyCatalogTest {
         assertThat(FinancePolicyCatalog.reserveInterest(CareerGame.ETS2,new BigDecimal("1200"))).isEqualByComparingTo("3.25");
         assertThat(FinancePolicyCatalog.reserveInterest(CareerGame.ATS,BigDecimal.ZERO)).isEqualByComparingTo("0.00");
     }
+    @Test void courierStartsInASharedHome(){
+        CareerEntity trucker=career(CareerGame.ATS,"TX",null,"USD","USD","1","1.10");
+        CareerEntity courier=career(CareerGame.ATS,"TX",null,"USD","USD","1","1.10");courier.startAsCourier();
+        assertThat(FinancePolicyCatalog.defaults(trucker).get(MonthlyExpenseCategory.RENT)).isEqualByComparingTo("1270.50");
+        assertThat(FinancePolicyCatalog.defaults(courier).get(MonthlyExpenseCategory.RENT)).isEqualByComparingTo("635.25");
+        assertThat(FinancePolicyCatalog.defaults(courier).get(MonthlyExpenseCategory.GROCERIES)).isEqualByComparingTo(FinancePolicyCatalog.defaults(trucker).get(MonthlyExpenseCategory.GROCERIES));
+    }
     private CareerEntity career(CareerGame game,String state,String country,String baseCurrency,String displayCurrency,String exchange,String cityFactor){Instant now=Instant.parse("2026-08-27T12:00:00Z");return new CareerEntity(UUID.randomUUID(),UUID.randomUUID(),game,"Driver","Company","",(short)1,new BigDecimal("5000"),baseCurrency,displayCurrency,new BigDecimal(exchange),LocalDate.of(2026,8,27),state,country,"Test city",null,null,"1","test",new BigDecimal(cityFactor),BigDecimal.ONE,1,game==CareerGame.ETS2?1:null,now,now);}
 }

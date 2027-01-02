@@ -1,6 +1,7 @@
 package com.luislipinski.trucklife.payroll.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.finance.application.ReferenceIncome;
 import com.luislipinski.trucklife.payroll.persistence.PayslipEntity;
@@ -45,6 +46,7 @@ class PayrollReferenceIncome implements ReferenceIncome {
         if (career.getGame() == CareerGame.ATS) {
             PayrollPolicyCatalog.StatePolicy policy = PayrollPolicyCatalog.ats(career.getStateCode());
             if (policy != null) base = policy.weeklyGross();
+            if (CourierPolicy.isCourier(career.getCurrentPhase())) base = base.multiply(CourierPolicy.SALARY_SHARE);
         } else {
             PayrollPolicyCatalog.CountryPolicy policy = PayrollPolicyCatalog.ets2(career.getCountryCode());
             if (policy != null) base = policy.level1Gross();

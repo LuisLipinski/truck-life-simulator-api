@@ -2,6 +2,7 @@ package com.luislipinski.trucklife.trip.api;
 
 import com.luislipinski.trucklife.trip.application.CreateTripCommand;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,7 +27,9 @@ public record CreateTripRequest(
         @Size(max = 80) String truckMake,
         @Size(max = 120) String truckModel,
         @DecimalMin(value = "0") BigDecimal odometerStart,
-        @DecimalMin(value = "0") BigDecimal odometerEnd
+        @DecimalMin(value = "0") BigDecimal odometerEnd,
+        @Size(max = 20) String courierCargo,
+        @Min(1) @Max(5) Integer customerRating
 ) {
 
     CreateTripCommand toCommand() {
@@ -47,7 +50,9 @@ public record CreateTripRequest(
                 truckMake,
                 truckModel,
                 odometerStart,
-                odometerEnd
+                odometerEnd,
+                courierCargo,
+                customerRating
         );
     }
 }

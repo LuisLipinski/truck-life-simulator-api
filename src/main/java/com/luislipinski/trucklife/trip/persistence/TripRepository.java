@@ -16,6 +16,12 @@ public interface TripRepository extends JpaRepository<TripEntity, UUID> {
 
     Optional<TripEntity> findByIdAndCareerId(UUID id, UUID careerId);
 
-    @Query("select coalesce(sum(t.officialDistance), 0) from TripEntity t where t.careerId = :careerId")
+    /** Distance driven as a trucker: Phase 0 deliveries stay out of the promotions. */
+    @Query("select coalesce(sum(t.officialDistance), 0) from TripEntity t where t.careerId = :careerId and t.careerPhase >= 1")
     BigDecimal sumOfficialDistanceByCareerId(@Param("careerId") UUID careerId);
+
+    @Query("select t.customerRating from TripEntity t where t.careerId = :careerId and t.careerPhase = 0")
+    List<Short> findDeliveryRatingsByCareerId(@Param("careerId") UUID careerId);
+
+    boolean existsByCareerIdAndOperationalWeek(UUID careerId, int operationalWeek);
 }

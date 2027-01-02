@@ -170,7 +170,8 @@ public class PayrollPreferencesService {
                 decimalNullable(map, "payrollLevel1GrossOverride"),
                 decimalNullable(map, "payrollRouteOverrunRateOverride"),
                 decimalNullable(map, "payrollBenefitsOverride"),
-                decimalNullable(map, "payrollPerDiemRateOverride")
+                decimalNullable(map, "payrollPerDiemRateOverride"),
+                (short) integer(map, "careerPhase", 1)
         );
     }
 

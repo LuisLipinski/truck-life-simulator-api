@@ -1,11 +1,13 @@
 package com.luislipinski.trucklife.trip.application;
 
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.domain.CourierPolicy;
 import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.career.persistence.CareerRepository;
 import com.luislipinski.trucklife.shared.error.ApiProblemException;
 import com.luislipinski.trucklife.shared.error.ResourceNotFoundException;
 import com.luislipinski.trucklife.shared.rules.CareerRulesProperties;
+import com.luislipinski.trucklife.trip.domain.CourierCargo;
 import com.luislipinski.trucklife.trip.domain.TripPaymentCategory;
 import com.luislipinski.trucklife.trip.domain.TripSource;
 import com.luislipinski.trucklife.trip.domain.TripType;
@@ -76,6 +78,12 @@ public class TripService implements TripOperations {
                     "Loaded trips cannot use the deadhead payment category");
         }
         validatePaymentEligibility(career, type, category);
+        boolean delivery = CourierPolicy.isCourier(career.getCurrentPhase());
+        CourierCargo courierCargo = delivery ? courierCargo(type, command) : null;
+        if (!delivery && (command.courierCargo() != null || command.customerRating() != null)) {
+            throw problem("TRIP_DELIVERY_INVALID", "Delivery data invalid",
+                    "courierCargo and customerRating belong only to Phase 0 deliveries");
+        }
 
         Integer breakMinutes = command.breakMinutes();
         if (breakMinutes != null && breakMinutes >= elapsedMinutes) {
@@ -94,6 +102,7 @@ public class TripService implements TripOperations {
                 TripSource.MANUAL, json(Map.of("companyName", textOrEmpty(career.getCompanyName()))),
                 json(baseSnapshot(career)), now, now
         );
+        if (delivery) trip.registerDelivery(courierCargo, command.customerRating().shortValue());
         TripEntity saved = tripRepository.saveAndFlush(trip);
         tripDraftRepository.deleteById(career.getId());
         tripDraftRepository.flush();
@@ -271,6 +280,21 @@ public class TripService implements TripOperations {
         return minutes;
     }
 
+    private CourierCargo courierCargo(TripType type, CreateTripCommand command) {
+        if (type != TripType.LOADED) {
+            throw problem("TRIP_TYPE_INVALID", "Trip type invalid", "A courier only registers deliveries");
+        }
+        Integer rating = command.customerRating();
+        if (rating == null || rating < 1 || rating > 5) {
+            throw problem("TRIP_DELIVERY_INVALID", "Delivery data invalid", "customerRating must be between 1 and 5");
+        }
+        try { return CourierCargo.valueOf(command.courierCargo().strip().toUpperCase(Locale.ROOT)); }
+        catch (RuntimeException exception) {
+            throw problem("TRIP_DELIVERY_INVALID", "Delivery data invalid",
+                    "courierCargo must be PACKAGE, DOCUMENTS or DEALER_CAR");
+        }
+    }
+
     private TripType tripType(String value) {
         try { return TripType.valueOf(value.strip().toUpperCase(Locale.ROOT)); }
         catch (RuntimeException exception) {
@@ -299,6 +323,7 @@ public class TripService implements TripOperations {
     private Map<String, Object> baseSnapshot(CareerEntity career) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("careerLevel", career.getCurrentLevel());
+        snapshot.put("careerPhase", career.getCurrentPhase());
         snapshot.put("city", textOrEmpty(career.getBaseCity()));
         snapshot.put("countryCode", textOrEmpty(career.getCountryCode()));
         snapshot.put("countryName", "");

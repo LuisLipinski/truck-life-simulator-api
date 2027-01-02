@@ -68,6 +68,14 @@ public class CareerService implements CareerOperations {
         } else {
             countryCode = requiredLocation(command.countryCode(), "countryCode", CareerGame.ETS2);
         }
+        if (command.courierStart() && command.game() != CareerGame.ATS) {
+            throw new ApiProblemException(
+                    HttpStatus.BAD_REQUEST,
+                    "CAREER_STARTING_PHASE_INVALID",
+                    "Starting phase invalid",
+                    "Only ATS careers can start as a courier"
+            );
+        }
 
         ownerLock.lock(userId);
         PlanFeatureCode limitFeature = command.game() == CareerGame.ATS
@@ -113,6 +121,7 @@ public class CareerService implements CareerOperations {
                 now,
                 now
         );
+        if (command.courierStart()) career.startAsCourier();
         return careerRepository.saveAndFlush(career);
     }
 
