@@ -50,18 +50,18 @@ public class PayslipService implements PayslipOperations {
     private final CareerRepository careerRepository; private final PayrollPeriodRepository payrollPeriodRepository;
     private final PayslipRepository payslipRepository; private final PayslipLineRepository payslipLineRepository;
     private final TripRepository tripRepository; private final IncidentRepository incidentRepository;
-    private final IncidentPayslipDeductionRepository incidentDeductionRepository; private final PayrollCalculator calculator; private final PayrollWorkSplitter workSplitter;
+    private final IncidentPayslipDeductionRepository incidentDeductionRepository; private final PayrollCalculator calculator; private final OwnAccountCalculator ownAccountCalculator; private final PayrollWorkSplitter workSplitter;
     private final PayrollContextSnapshotFactory contextSnapshotFactory; private final FinancePayrollOperations financePayrollOperations;
     private final LedgerWriter ledgerWriter; private final ObjectMapper objectMapper; private final Clock clock;
 
     public PayslipService(CareerRepository careerRepository,PayrollPeriodRepository payrollPeriodRepository,PayslipRepository payslipRepository,
                           PayslipLineRepository payslipLineRepository,TripRepository tripRepository,IncidentRepository incidentRepository,
-                          IncidentPayslipDeductionRepository incidentDeductionRepository,PayrollCalculator calculator,PayrollWorkSplitter workSplitter,
+                          IncidentPayslipDeductionRepository incidentDeductionRepository,PayrollCalculator calculator,OwnAccountCalculator ownAccountCalculator,PayrollWorkSplitter workSplitter,
                           PayrollContextSnapshotFactory contextSnapshotFactory,FinancePayrollOperations financePayrollOperations,
                           LedgerWriter ledgerWriter,ObjectMapper objectMapper,Clock clock){
         this.careerRepository=careerRepository;this.payrollPeriodRepository=payrollPeriodRepository;this.payslipRepository=payslipRepository;
         this.payslipLineRepository=payslipLineRepository;this.tripRepository=tripRepository;this.incidentRepository=incidentRepository;
-        this.incidentDeductionRepository=incidentDeductionRepository;this.calculator=calculator;this.workSplitter=workSplitter;this.contextSnapshotFactory=contextSnapshotFactory;
+        this.incidentDeductionRepository=incidentDeductionRepository;this.calculator=calculator;this.ownAccountCalculator=ownAccountCalculator;this.workSplitter=workSplitter;this.contextSnapshotFactory=contextSnapshotFactory;
         this.financePayrollOperations=financePayrollOperations;this.ledgerWriter=ledgerWriter;this.objectMapper=objectMapper;this.clock=clock;
     }
 
@@ -75,13 +75,17 @@ public class PayslipService implements PayslipOperations {
         if(expectedOperationalWeek!=currentWeek)throw conflict("PAYSLIP_WEEK_CONFLICT","Operational week changed","The requested week is no longer the career current operational week");
         if(payslipRepository.existsByCareerIdAndOperationalWeek(career.getId(),currentWeek))throw conflict("PAYSLIP_ALREADY_GENERATED","Payslip already generated","The ATS operational week already has a payslip");
         Map<String,Object> periodContext=contextSnapshotFactory.from(career);PayrollCalculator.Context calculationContext=contextFrom(periodContext);List<TripEntity> trips=tripRepository.findAllByCareerIdAndOperationalWeekOrderByCreatedAtAscIdAsc(career.getId(),currentWeek);ensureEmployeeWorkToPay(career,trips);
-        PayrollCalculator.Calculation calculation=calculator.calculate(CareerGame.ATS,calculationContext,workSplitter.split(List.of(new PayrollWorkSplitter.WeekLevel(currentWeek,career.getCurrentLevel())),trips));IncidentDeductionPlan incidentPlan=planIncidentDeductions(career.getId(),currentWeek,calculation.deposit());
-        BigDecimal finalDeposit=calculation.deposit().subtract(incidentPlan.total());Instant now=clock.instant();UUID payslipId=UUID.randomUUID();
-        PayslipEntity payslip=new PayslipEntity(payslipId,career.getId(),CareerGame.ATS,currentWeek,null,currentWeek,currentWeek,calculation.level(),calculationContext.displayCurrency(),calculation.gross(),calculation.taxTotal(),calculation.benefits(),calculation.perDiem(),calculation.netSalary(),incidentPlan.total(),finalDeposit,zero(),zero(),finalDeposit,calculation.totalDistance(),calculation.elapsedMinutes(),calculation.breakMinutes(),calculation.workedMinutes(),calculation.overrunMinutes(),json(payslipSnapshot(periodContext,List.of(currentWeek),List.of(),trips,calculation,incidentPlan,null)),now);
-        payslipRepository.saveAndFlush(payslip);FinancePayrollOperations.PayrollReserveResult reserve=financePayrollOperations.applyPayslipReserve(career,finalDeposit,payslipId,now);
+        List<TripEntity> companyTrips=trips.stream().filter(trip->!trip.isOwnAccount()).toList();
+        PayrollCalculator.Calculation calculation=career.isSelfEmployed()?calculator.withoutEmployer(CareerGame.ATS,calculationContext):calculator.calculate(CareerGame.ATS,calculationContext,workSplitter.split(List.of(new PayrollWorkSplitter.WeekLevel(currentWeek,career.getCurrentLevel())),companyTrips));
+        OwnAccountCalculator.Result ownAccount=ownAccountCalculator.calculate(calculationContext,calculation.gross(),trips.stream().filter(TripEntity::isOwnAccount).toList());
+        BigDecimal earned=calculation.deposit().add(ownAccount.net());IncidentDeductionPlan incidentPlan=planIncidentDeductions(career.getId(),currentWeek,earned);
+        BigDecimal finalDeposit=earned.subtract(incidentPlan.total());Instant now=clock.instant();UUID payslipId=UUID.randomUUID();
+        PayslipEntity payslip=new PayslipEntity(payslipId,career.getId(),CareerGame.ATS,currentWeek,null,currentWeek,currentWeek,calculation.level(),calculationContext.displayCurrency(),calculation.gross(),calculation.taxTotal(),calculation.benefits(),calculation.perDiem(),calculation.netSalary(),incidentPlan.total(),finalDeposit,zero(),zero(),finalDeposit,calculation.totalDistance().add(ownAccount.distance()),calculation.elapsedMinutes(),calculation.breakMinutes(),calculation.workedMinutes(),calculation.overrunMinutes(),json(payslipSnapshot(periodContext,List.of(currentWeek),List.of(),trips,calculation,incidentPlan,null)),now);
+        payslip.registerOwnAccount(ownAccount.income(),ownAccount.cost(),ownAccount.tax());payslipRepository.saveAndFlush(payslip);FinancePayrollOperations.PayrollReserveResult reserve=financePayrollOperations.applyPayslipReserve(career,finalDeposit,payslipId,now);
         payslip.applyEmergencyReserve(reserve.interestAmount(),reserve.contributionAmount(),reserve.balanceCreditAmount(),json(payslipSnapshot(periodContext,List.of(currentWeek),List.of(),trips,calculation,incidentPlan,reserve)));payslipRepository.flush();
         PayrollPeriodEntity period=new PayrollPeriodEntity(UUID.randomUUID(),career.getId(),currentWeek,null,json(periodContext),now);period.assignPayslip(payslipId);payrollPeriodRepository.saveAndFlush(period);
-        applyIncidentDeductions(payslipId,incidentPlan,now);List<PayslipLineEntity> lines=saveLines(payslipId,calculation.lines(),incidentPlan);
+        List<PayrollCalculator.Line> calculatedLines=new ArrayList<>(calculation.lines());calculatedLines.addAll(ownAccount.lines());
+        applyIncidentDeductions(payslipId,incidentPlan,now);List<PayslipLineEntity> lines=saveLines(payslipId,calculatedLines,incidentPlan);
         recordPayslipLedger(career,payslip,reserve,currentWeek,null,now);career.creditBalance(reserve.balanceCreditAmount(),now);career.advanceOperationalWeek(now);careerRepository.flush();return new Result(payslip,lines);
     }
 

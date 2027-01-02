@@ -220,6 +220,14 @@ public class CareerService implements CareerOperations {
                     "A driver with an owned truck has no employer to change"
             );
         }
+        if (career.isSelfEmployed()) {
+            throw new ApiProblemException(
+                    HttpStatus.CONFLICT,
+                    "PHASE0_SELF_EMPLOYED",
+                    "No company to change",
+                    "A self-employed courier must be hired instead of changing companies"
+            );
+        }
         String companyName = command.companyName().strip();
         if (Objects.equals(career.getCompanyName(), companyName)) {
             return career;

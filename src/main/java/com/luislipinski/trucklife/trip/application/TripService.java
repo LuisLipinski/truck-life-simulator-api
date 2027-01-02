@@ -45,16 +45,18 @@ public class TripService implements TripOperations {
     private final CareerRepository careerRepository;
     private final TripRepository tripRepository;
     private final TripDraftRepository tripDraftRepository;
+    private final OwnCarLookup ownCarLookup;
     private final CareerRulesProperties rules;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
     public TripService(CareerRepository careerRepository, TripRepository tripRepository,
-                       TripDraftRepository tripDraftRepository, CareerRulesProperties rules,
+                       TripDraftRepository tripDraftRepository, OwnCarLookup ownCarLookup, CareerRulesProperties rules,
                        ObjectMapper objectMapper, Clock clock) {
         this.careerRepository = careerRepository;
         this.tripRepository = tripRepository;
         this.tripDraftRepository = tripDraftRepository;
+        this.ownCarLookup = ownCarLookup;
         this.rules = rules;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -80,9 +82,9 @@ public class TripService implements TripOperations {
         validatePaymentEligibility(career, type, category);
         boolean delivery = CourierPolicy.isCourier(career.getCurrentPhase());
         CourierCargo courierCargo = delivery ? courierCargo(type, command) : null;
-        if (!delivery && (command.courierCargo() != null || command.customerRating() != null)) {
+        if (!delivery && (command.courierCargo() != null || command.customerRating() != null || command.ownAccount())) {
             throw problem("TRIP_DELIVERY_INVALID", "Delivery data invalid",
-                    "courierCargo and customerRating belong only to Phase 0 deliveries");
+                    "courierCargo, customerRating and ownAccount belong only to Phase 0 deliveries");
         }
 
         Integer breakMinutes = command.breakMinutes();
@@ -90,6 +92,7 @@ public class TripService implements TripOperations {
             throw problem("TRIP_BREAK_INVALID", "Trip break invalid", "Break minutes must be lower than the elapsed trip time");
         }
         validateOdometer(command.odometerStart(), command.odometerEnd());
+        if (delivery) ensureWhoPaysIsAvailable(career, command, departureDay, elapsedMinutes);
         ensureScheduleIsFree(career, departureDay, command.departureTime(), elapsedMinutes);
 
         Instant now = clock.instant();
@@ -102,7 +105,7 @@ public class TripService implements TripOperations {
                 TripSource.MANUAL, json(Map.of("companyName", textOrEmpty(career.getCompanyName()))),
                 json(baseSnapshot(career)), now, now
         );
-        if (delivery) trip.registerDelivery(courierCargo, command.customerRating().shortValue());
+        if (delivery) trip.registerDelivery(courierCargo, command.customerRating().shortValue(), command.ownAccount());
         TripEntity saved = tripRepository.saveAndFlush(trip);
         tripDraftRepository.deleteById(career.getId());
         tripDraftRepository.flush();
@@ -179,6 +182,36 @@ public class TripService implements TripOperations {
                 "Employment ended",
                 "Employee trips cannot be registered after the career moved to Phase 2"
         );
+    }
+
+    /** Who has no company only works on their own account; who has one keeps its hours free from side jobs. */
+    private void ensureWhoPaysIsAvailable(CareerEntity career, CreateTripCommand command, DayOfWeek departureDay, long elapsedMinutes) {
+        if (!command.ownAccount()) {
+            if (career.isSelfEmployed()) {
+                throw conflict("PHASE0_NO_EMPLOYER", "No employer", "A self-employed courier only delivers on their own account");
+            }
+            return;
+        }
+        if (!ownCarLookup.hasOwnCar(career.getId())) {
+            throw conflict("PHASE0_CAR_REQUIRED", "Own car required", "Deliveries on the courier's own account require an owned car");
+        }
+        long start = minuteOfWeek(departureDay, command.departureTime());
+        if (!career.isSelfEmployed() && overlapsWorkHours(start, start + elapsedMinutes)) {
+            throw conflict("PHASE0_WORK_HOURS", "Company working hours",
+                    "From Monday to Friday, 07:00 to 15:30, the time belongs to the company");
+        }
+    }
+
+    /** A delivery may end in the next week, so its first days are checked too. */
+    private boolean overlapsWorkHours(long start, long end) {
+        for (int day = 0; day < 2 * DayOfWeek.values().length; day++) {
+            if (day % DayOfWeek.values().length >= CourierPolicy.WORKDAYS_PER_WEEK) continue;
+            long midnight = (long) day * MINUTES_PER_DAY;
+            long opens = midnight + CourierPolicy.WORKDAY_START.toSecondOfDay() / 60;
+            long closes = midnight + CourierPolicy.WORKDAY_END.toSecondOfDay() / 60;
+            if (opens < end && closes > start) return true;
+        }
+        return false;
     }
 
     /** One driver cannot be on two trips at once, including one that left last week and arrives in this one. */

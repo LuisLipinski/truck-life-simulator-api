@@ -87,6 +87,22 @@ public class PayrollCalculator {
                 salariedTime.overrunMinutes(), salariedTime.dailyWorkBreakdown(), List.copyOf(lines));
     }
 
+    /** A week without a company: no salary, no benefits and no payroll taxes. */
+    public Calculation withoutEmployer(CareerGame game, Context context) {
+        validateContext(game, context);
+        BigDecimal none = money(BigDecimal.ZERO);
+        return new Calculation(context.currentLevel(), none, none, none, none, none, none, none, 0, 0, 0, 0,
+                List.of(), List.of());
+    }
+
+    /** Weekly federal and state income tax, without the contributions that only an employer withholds. */
+    BigDecimal atsIncomeTax(Context context, BigDecimal displayIncome) {
+        Map<String, BigDecimal> taxes = atsTaxes(displayIncome.divide(context.exchangeRate(), 12, RoundingMode.HALF_UP),
+                requireAtsPolicy(context.stateCode()));
+        return taxes.get("FEDERAL_TAX").add(taxes.getOrDefault("STATE_INCOME_TAX", BigDecimal.ZERO))
+                .multiply(context.exchangeRate());
+    }
+
     public Settings settings(CareerGame game, Context context) {
         validateContext(game, context);
         BigDecimal exchangeRate = context.exchangeRate();

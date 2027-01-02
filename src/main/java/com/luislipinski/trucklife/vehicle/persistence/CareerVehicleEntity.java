@@ -2,6 +2,7 @@ package com.luislipinski.trucklife.vehicle.persistence;
 
 import com.luislipinski.trucklife.vehicle.domain.VehicleAcquisitionType;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import com.luislipinski.trucklife.vehicle.domain.VehicleStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +21,7 @@ public class CareerVehicleEntity {
     @Id private UUID id;
     @Column(name = "career_id", nullable = false) private UUID careerId;
     @Column(name = "acquisition_operation_id", nullable = false, unique = true) private UUID acquisitionOperationId;
+    @Enumerated(EnumType.STRING) @Column(name = "vehicle_kind", nullable = false, length = 10) private VehicleKind kind;
     @Column(nullable = false, length = 80) private String make;
     @Column(nullable = false, length = 120) private String model;
     @Column(name = "model_year") private Short modelYear;
@@ -43,6 +45,7 @@ public class CareerVehicleEntity {
             UUID id,
             UUID careerId,
             UUID acquisitionOperationId,
+            VehicleKind kind,
             String make,
             String model,
             Short modelYear,
@@ -62,6 +65,7 @@ public class CareerVehicleEntity {
         this.id = id;
         this.careerId = careerId;
         this.acquisitionOperationId = acquisitionOperationId;
+        this.kind = kind;
         this.make = make;
         this.model = model;
         this.modelYear = modelYear;
@@ -82,6 +86,7 @@ public class CareerVehicleEntity {
     public UUID getId(){return id;}
     public UUID getCareerId(){return careerId;}
     public UUID getAcquisitionOperationId(){return acquisitionOperationId;}
+    public VehicleKind getKind(){return kind;}
     public String getMake(){return make;}
     public String getModel(){return model;}
     public Short getModelYear(){return modelYear;}

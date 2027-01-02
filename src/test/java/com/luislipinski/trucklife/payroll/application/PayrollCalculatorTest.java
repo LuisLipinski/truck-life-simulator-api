@@ -191,7 +191,7 @@ class PayrollCalculatorTest {
     }
     private TripEntity delivery(DayOfWeek day,int rating) {
         TripEntity trip=trip(day,"08:00",day,"11:00",TripPaymentCategory.NORMAL,"120",0);
-        trip.registerDelivery(CourierCargo.DOCUMENTS,(short)rating);
+        trip.registerDelivery(CourierCargo.DOCUMENTS,(short)rating,false);
         return trip;
     }
     private TripEntity trip(DayOfWeek departureDay,String departureTime,DayOfWeek arrivalDay,String arrivalTime,

@@ -3,6 +3,7 @@ package com.luislipinski.trucklife.vehicle.api;
 import com.luislipinski.trucklife.vehicle.application.VehicleOperations;
 import com.luislipinski.trucklife.vehicle.domain.VehicleAcquisitionType;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import com.luislipinski.trucklife.vehicle.domain.VehicleStatus;
 import com.luislipinski.trucklife.vehicle.persistence.CareerVehicleEntity;
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.util.UUID;
 
 public record VehicleResponse(
         UUID id,
+        VehicleKind vehicleKind,
         String make,
         String model,
         Short modelYear,
@@ -35,6 +37,7 @@ public record VehicleResponse(
         CareerVehicleEntity vehicle = details.vehicle();
         return new VehicleResponse(
                 vehicle.getId(),
+                vehicle.getKind(),
                 vehicle.getMake(),
                 vehicle.getModel(),
                 vehicle.getModelYear(),

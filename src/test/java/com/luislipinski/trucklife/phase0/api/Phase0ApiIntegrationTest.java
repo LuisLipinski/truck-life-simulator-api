@@ -46,7 +46,7 @@ import org.testcontainers.utility.DockerImageName;
 @AutoConfigureRestTestClient
 @ActiveProfiles("test")
 @Testcontainers
-class CdlApiIntegrationTest {
+class Phase0ApiIntegrationTest {
     private static final String CAREERS_PATH = "/api/v1/careers";
 
     @Container @ServiceConnection
@@ -201,6 +201,103 @@ class CdlApiIntegrationTest {
     }
 
     @Test
+    void ownCarAllowsSideJobsOutsideTheCompanyHours() {
+        String token = accessToken(saveUser("own-car@example.com"));
+        CareerResponse career = createCourier(token, "TX", "Dallas, TX", "20000.00");
+        create(token, career.id(), ownDelivery("saturday", "08:00:00", "11:00:00")).expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_CAR_REQUIRED");
+        resign(token, career.id()).expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("PHASE0_CAR_REQUIRED");
+
+        buy(token, career.id(), "CAR", "9000.00").expectStatus().isCreated().expectBody()
+                .jsonPath("$.vehicleKind").isEqualTo("CAR").jsonPath("$.currentPhase").isEqualTo(0)
+                .jsonPath("$.phase2Unlocked").isEqualTo(false).jsonPath("$.currentBalance").isEqualTo(11000.0);
+        assertThat(career(career.id()).getDefaultTruckModel()).isEqualTo("Bronco");
+        buy(token, career.id(), "CAR", "9000.00").expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_CAR_ALREADY_ACQUIRED");
+
+        create(token, career.id(), ownDelivery("monday", "05:00:00", "07:30:00")).expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_WORK_HOURS");
+        Map<String, Object> untilMonday = ownDelivery("sunday", "20:00:00", "08:00:00");
+        untilMonday.put("arrivalDay", "monday");
+        create(token, career.id(), untilMonday).expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_WORK_HOURS");
+        create(token, career.id(), ownDelivery("monday", "15:30:00", "18:30:00")).expectStatus().isCreated().expectBody()
+                .jsonPath("$.ownAccount").isEqualTo(true);
+        assertThat(deliver(token, career.id(), "monday", 5).ownAccount()).isFalse();
+
+        restTestClient.post().uri(path(career.id(), "/payslips")).headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("expectedOperationalWeek", 1))
+                .exchange().expectStatus().isCreated().expectBody()
+                .jsonPath("$.grossAmount").isEqualTo(739.2).jsonPath("$.overrunMinutes").isEqualTo(0)
+                .jsonPath("$.ownAccountIncome").isEqualTo(168.0).jsonPath("$.ownAccountCost").isEqualTo(91.8)
+                .jsonPath("$.ownAccountTax").isEqualTo(19.27).jsonPath("$.totalDistance").isEqualTo(316.0)
+                .jsonPath("$.lines[?(@.code == 'OWN_DELIVERIES')].amount").isEqualTo(168.0);
+        var payslip = payslipRepository.findAllByCareerIdOrderByGeneratedAtDescIdDesc(career.id()).getFirst();
+        assertThat(payslip.getDepositAmount()).isEqualByComparingTo(payslip.getNetSalaryAmount().add(new BigDecimal("56.93")));
+        assertThat(career(career.id()).getBalance()).isEqualByComparingTo(new BigDecimal("11000.00").add(payslip.getDepositAmount()));
+    }
+
+    @Test
+    void courierLeavesTheCompanyWorksAloneAndCanBeHiredAgain() {
+        String token = accessToken(saveUser("resignation@example.com"));
+        CareerResponse career = createCourier(token, "CA", "Los Angeles, CA", "20000.00");
+        buy(token, career.id(), "CAR", "9000.00").expectStatus().isCreated();
+        deliver(token, career.id(), "monday", 5);
+        resign(token, career.id()).expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("PHASE0_WEEK_OPEN");
+        generatePayslip(token, career.id(), 1);
+        BigDecimal before = career(career.id()).getBalance();
+
+        resign(token, career.id()).expectStatus().isOk().expectBody()
+                .jsonPath("$.selfEmployed").isEqualTo(true).jsonPath("$.companyName").doesNotExist();
+        CareerEntity alone = career(career.id());
+        assertThat(alone.isSelfEmployed()).isTrue();
+        assertThat(alone.getBalance()).isGreaterThan(before);
+        resign(token, career.id()).expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("PHASE0_SELF_EMPLOYED");
+        create(token, career.id(), deliveryBody("monday", 5)).expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_NO_EMPLOYER");
+        restTestClient.patch().uri(path(career.id(), "/employer")).headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("version", alone.getVersion(), "companyName", "Other Courier", "effectiveDay", "monday"))
+                .exchange().expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("PHASE0_SELF_EMPLOYED");
+
+        create(token, career.id(), ownDelivery("monday", "08:00:00", "11:00:00")).expectStatus().isCreated();
+        hire(token, career.id(), "Other Courier").expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_WEEK_OPEN");
+        generatePayslip(token, career.id(), 2);
+        var week = payslipRepository.findAllByCareerIdOrderByGeneratedAtDescIdDesc(career.id()).getFirst();
+        assertThat(week.getGrossAmount()).isZero();
+        assertThat(week.getDepositAmount()).isEqualByComparingTo("65.43");
+
+        hire(token, career.id(), "Other Courier").expectStatus().isOk().expectBody()
+                .jsonPath("$.selfEmployed").isEqualTo(false).jsonPath("$.companyName").isEqualTo("Other Courier");
+        hire(token, career.id(), "Third Courier").expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_ALREADY_EMPLOYED");
+        restTestClient.get().uri(path(career.id(), "/events")).headers(headers -> headers.setBearerAuth(token))
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$[0].changes.courierEmployment").isEqualTo("SELF_EMPLOYED")
+                .jsonPath("$[0].changes.company.previous").isEqualTo("Road Logistics")
+                .jsonPath("$[0].changes.settlement.amount").exists()
+                .jsonPath("$[1].changes.courierEmployment").isEqualTo("HIRED");
+    }
+
+    @Test
+    void selfEmployedCourierObtainsTheCdlAndStillBuysATruckLater() {
+        String token = accessToken(saveUser("own-car-cdl@example.com"));
+        CareerResponse career = createCourier(token, "TX", "Dallas, TX", "90000.00");
+        buy(token, career.id(), "CAR", "9000.00").expectStatus().isCreated();
+        resign(token, career.id()).expectStatus().isOk();
+        obtain(token, career.id(), "OWN_MONEY", "Lone Star Haul").expectStatus().isOk();
+        CareerEntity trucker = career(career.id());
+        assertThat(trucker.isSelfEmployed()).isFalse();
+        assertThat(trucker.getCompanyName()).isEqualTo("Lone Star Haul");
+
+        buy(token, career.id(), "CAR", "9000.00").expectStatus().isEqualTo(409).expectBody()
+                .jsonPath("$.code").isEqualTo("PHASE0_CAR_UNAVAILABLE");
+        buy(token, career.id(), "TRUCK", "50000.00").expectStatus().isCreated().expectBody()
+                .jsonPath("$.vehicleKind").isEqualTo("TRUCK").jsonPath("$.currentPhase").isEqualTo(2);
+    }
+
+    @Test
     void hidesTheCareerFromOthersAndDocumentsTheEndpoint() {
         String token = accessToken(saveUser("cdl-owner@example.com"));
         String intruder = accessToken(saveUser("cdl-intruder@example.com"));
@@ -208,6 +305,8 @@ class CdlApiIntegrationTest {
         restTestClient.get().uri(path(career.id(), "/cdl")).headers(headers -> headers.setBearerAuth(intruder))
                 .exchange().expectStatus().isNotFound();
         obtain(intruder, career.id(), "OWN_MONEY", "Pacific Haul").expectStatus().isNotFound();
+        resign(intruder, career.id()).expectStatus().isNotFound();
+        hire(intruder, career.id(), "Pacific Haul").expectStatus().isNotFound();
         restTestClient.get().uri(path(career.id(), "/cdl")).exchange().expectStatus().isUnauthorized();
         restTestClient.get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
                 .jsonPath("$.paths['/api/v1/careers/{careerId}/cdl'].post.responses['409']").exists();
@@ -227,6 +326,39 @@ class CdlApiIntegrationTest {
                 .body(Map.of("funding", funding, "carrierName", carrierName, "effectiveDay", "MONDAY",
                         "expectedOperationalWeek", career.getCurrentOperationalWeek(), "expectedBalance", career.getBalance()))
                 .exchange();
+    }
+
+    private RestTestClient.ResponseSpec resign(String token, UUID careerId) {
+        return restTestClient.post().uri(path(careerId, "/courier-employment/resignation"))
+                .headers(headers -> headers.setBearerAuth(token)).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("effectiveDay", "MONDAY", "expectedOperationalWeek", career(careerId).getCurrentOperationalWeek()))
+                .exchange();
+    }
+
+    private RestTestClient.ResponseSpec hire(String token, UUID careerId, String companyName) {
+        return restTestClient.post().uri(path(careerId, "/courier-employment/hiring"))
+                .headers(headers -> headers.setBearerAuth(token)).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("companyName", companyName, "effectiveDay", "MONDAY",
+                        "expectedOperationalWeek", career(careerId).getCurrentOperationalWeek()))
+                .exchange();
+    }
+
+    private RestTestClient.ResponseSpec buy(String token, UUID careerId, String kind, String price) {
+        CareerEntity career = career(careerId);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("operationId", UUID.randomUUID()); body.put("vehicleKind", kind); body.put("acquisitionType", "CASH");
+        body.put("vehicleCondition", "USED"); body.put("make", "Ford"); body.put("model", "F-150");
+        body.put("initialOdometer", 0); body.put("purchasePrice", new BigDecimal(price));
+        body.put("expectedOperationalWeek", career.getCurrentOperationalWeek()); body.put("expectedBalance", career.getBalance());
+        return restTestClient.post().uri(path(careerId, "/vehicles/acquisitions"))
+                .headers(headers -> headers.setBearerAuth(token)).contentType(MediaType.APPLICATION_JSON).body(body).exchange();
+    }
+
+    private Map<String, Object> ownDelivery(String day, String departure, String arrival) {
+        Map<String, Object> body = deliveryBody(day, 5);
+        body.put("departureTime", departure); body.put("arrivalTime", arrival);
+        body.put("officialDistance", 120); body.put("ownAccount", true);
+        return body;
     }
 
     private TripResponse deliver(String token, UUID careerId, String day, int rating) {

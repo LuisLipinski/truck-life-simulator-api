@@ -22,6 +22,7 @@ public record CreateTripCommand(
         BigDecimal odometerStart,
         BigDecimal odometerEnd,
         String courierCargo,
-        Integer customerRating
+        Integer customerRating,
+        boolean ownAccount
 ) {
 }
