@@ -36,6 +36,8 @@ import tools.jackson.databind.ObjectMapper;
 public class TripService implements TripOperations {
 
     private static final int MAX_DRAFT_JSON_LENGTH = 32768;
+    private static final int MINUTES_PER_DAY = 24 * 60;
+    private static final int MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
     private static final TypeReference<Map<String, Object>> DRAFT_MAP_TYPE = new TypeReference<>() {};
 
     private final CareerRepository careerRepository;
@@ -80,6 +82,7 @@ public class TripService implements TripOperations {
             throw problem("TRIP_BREAK_INVALID", "Trip break invalid", "Break minutes must be lower than the elapsed trip time");
         }
         validateOdometer(command.odometerStart(), command.odometerEnd());
+        ensureScheduleIsFree(career, departureDay, command.departureTime(), elapsedMinutes);
 
         Instant now = clock.instant();
         TripEntity trip = new TripEntity(
@@ -167,6 +170,35 @@ public class TripService implements TripOperations {
                 "Employment ended",
                 "Employee trips cannot be registered after the career moved to Phase 2"
         );
+    }
+
+    /** One driver cannot be on two trips at once, including one that left last week and arrives in this one. */
+    private void ensureScheduleIsFree(CareerEntity career, DayOfWeek departureDay, LocalTime departureTime, long elapsedMinutes) {
+        int week = career.getCurrentOperationalWeek();
+        long start = minuteOfWeek(departureDay, departureTime);
+        long end = start + elapsedMinutes;
+        boolean busy = tripRepository.findAllByCareerIdAndOperationalWeekOrderByCreatedAtAscIdAsc(career.getId(), week).stream()
+                .anyMatch(trip -> overlaps(trip, 0, start, end))
+                || tripRepository.findAllByCareerIdAndOperationalWeekOrderByCreatedAtAscIdAsc(career.getId(), week - 1).stream()
+                .anyMatch(trip -> overlaps(trip, MINUTES_PER_WEEK, start, end));
+        if (busy) {
+            throw conflict(
+                    "TRIP_SCHEDULE_OVERLAP",
+                    "Trip schedule overlap",
+                    "Another trip already occupies part of the informed schedule"
+            );
+        }
+    }
+
+    private boolean overlaps(TripEntity trip, int elapsedSinceItsWeek, long start, long end) {
+        long tripStart = minuteOfWeek(trip.getDepartureDay(), trip.getDepartureTime()) - elapsedSinceItsWeek;
+        long tripEnd = minuteOfWeek(trip.getArrivalDay(), trip.getArrivalTime()) - elapsedSinceItsWeek;
+        if (trip.getArrivalDay().getValue() < trip.getDepartureDay().getValue()) tripEnd += MINUTES_PER_WEEK;
+        return tripStart < end && tripEnd > start;
+    }
+
+    private long minuteOfWeek(DayOfWeek day, LocalTime time) {
+        return (long) (day.getValue() - 1) * MINUTES_PER_DAY + time.getHour() * 60L + time.getMinute();
     }
 
     private void validateAverageSpeed(CareerEntity career, BigDecimal distance, long elapsedMinutes) {
@@ -266,6 +298,7 @@ public class TripService implements TripOperations {
 
     private Map<String, Object> baseSnapshot(CareerEntity career) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("careerLevel", career.getCurrentLevel());
         snapshot.put("city", textOrEmpty(career.getBaseCity()));
         snapshot.put("countryCode", textOrEmpty(career.getCountryCode()));
         snapshot.put("countryName", "");

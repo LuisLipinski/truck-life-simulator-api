@@ -37,6 +37,7 @@ public class PayrollPreferencesService {
     private final TripRepository tripRepository;
     private final IncidentRepository incidentRepository;
     private final PayrollCalculator calculator;
+    private final PayrollWorkSplitter workSplitter;
     private final PayrollContextSnapshotFactory contextSnapshotFactory;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -46,6 +47,7 @@ public class PayrollPreferencesService {
                                      TripRepository tripRepository,
                                      IncidentRepository incidentRepository,
                                      PayrollCalculator calculator,
+                                     PayrollWorkSplitter workSplitter,
                                      PayrollContextSnapshotFactory contextSnapshotFactory,
                                      ObjectMapper objectMapper,
                                      Clock clock) {
@@ -54,6 +56,7 @@ public class PayrollPreferencesService {
         this.tripRepository = tripRepository;
         this.incidentRepository = incidentRepository;
         this.calculator = calculator;
+        this.workSplitter = workSplitter;
         this.contextSnapshotFactory = contextSnapshotFactory;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -91,7 +94,8 @@ public class PayrollPreferencesService {
         int week = career.getCurrentOperationalWeek();
         Map<String,Object> context = contextSnapshotFactory.from(career);
         List<TripEntity> trips = tripRepository.findAllByCareerIdAndOperationalWeekOrderByCreatedAtAscIdAsc(career.getId(), week);
-        PayrollCalculator.Calculation calculation = calculator.calculate(CareerGame.ATS, contextFrom(context), trips);
+        PayrollCalculator.Calculation calculation = calculator.calculate(CareerGame.ATS, contextFrom(context),
+                workSplitter.split(List.of(new PayrollWorkSplitter.WeekLevel(week, career.getCurrentLevel())), trips));
         BigDecimal incidents = pendingIncidentDeduction(career.getId(), week, calculation.deposit());
         return Preview.from(true, week, null, List.of(week), calculation, incidents, context);
     }
@@ -109,7 +113,9 @@ public class PayrollPreferencesService {
                 ? List.of()
                 : tripRepository.findAllByCareerIdOrderByOperationalWeekAscCreatedAtAscIdAsc(career.getId()).stream()
                     .filter(trip -> weeks.contains(trip.getOperationalWeek())).toList();
-        PayrollCalculator.Calculation calculation = calculator.calculate(CareerGame.ETS2, contextFrom(context), trips);
+        PayrollCalculator.Calculation calculation = calculator.calculate(CareerGame.ETS2, contextFrom(context),
+                workSplitter.split(periods.stream().map(period -> new PayrollWorkSplitter.WeekLevel(period.getOperationalWeek(),
+                        integer(snapshot(period.getContextSnapshotJson()), "currentLevel", 1))).toList(), trips));
         int eligibleWeek = weeks.isEmpty() ? Math.max(1, career.getCurrentOperationalWeek() - 1) : weeks.getLast();
         BigDecimal incidents = pendingIncidentDeduction(career.getId(), eligibleWeek, calculation.deposit());
         return Preview.from(ready, null, month, weeks, calculation, incidents, context);

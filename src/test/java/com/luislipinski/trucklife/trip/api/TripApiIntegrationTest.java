@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.luislipinski.trucklife.career.api.CareerResponse;
 import com.luislipinski.trucklife.career.domain.CareerGame;
+import com.luislipinski.trucklife.career.persistence.CareerEntity;
 import com.luislipinski.trucklife.career.persistence.CareerEventRepository;
 import com.luislipinski.trucklife.career.persistence.CareerRepository;
 import com.luislipinski.trucklife.identity.application.JwtAccessTokenIssuer;
@@ -240,6 +241,29 @@ class TripApiIntegrationTest {
     }
 
     @Test
+    void refusesTwoTripsInTheSameSchedule() {
+        UserEntity owner = saveUser("trip-overlap@example.com");
+        String token = accessToken(owner);
+        CareerResponse career = createCareer(token, CareerGame.ATS, "Busy Driver");
+        createTrip(token, career.id(), CareerGame.ATS, loadedTrip());
+
+        expectOverlap(token, career.id(), schedule("monday", "08:00", "monday", "12:00"));
+        expectOverlap(token, career.id(), schedule("monday", "11:59", "monday", "15:00"));
+        expectOverlap(token, career.id(), schedule("monday", "06:00", "tuesday", "06:00"));
+        assertThat(tripRepository.count()).isEqualTo(1);
+
+        createTrip(token, career.id(), CareerGame.ATS, schedule("monday", "12:00", "monday", "16:00"));
+        createTrip(token, career.id(), CareerGame.ATS, schedule("sunday", "20:00", "monday", "10:00"));
+
+        CareerEntity persisted = careerRepository.findById(career.id()).orElseThrow();
+        persisted.advanceOperationalWeek(Instant.now());
+        careerRepository.saveAndFlush(persisted);
+
+        expectOverlap(token, career.id(), schedule("monday", "09:00", "monday", "13:00"));
+        createTrip(token, career.id(), CareerGame.ATS, schedule("monday", "10:00", "monday", "14:00"));
+    }
+
+    @Test
     void hidesTripsBehindCareerOwnershipAndGameBoundaries() {
         UserEntity owner = saveUser("private-trip@example.com");
         UserEntity intruder = saveUser("trip-intruder@example.com");
@@ -339,6 +363,27 @@ class TripApiIntegrationTest {
                 .expectStatus().isBadRequest()
                 .expectBody()
                 .jsonPath("$.code").isEqualTo(code);
+    }
+
+    private void expectOverlap(String token, UUID careerId, Map<String, Object> body) {
+        restTestClient.post()
+                .uri(CAREERS_PATH + "/" + careerId + "/trips?game=ATS")
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .exchange()
+                .expectStatus().isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.code").isEqualTo("TRIP_SCHEDULE_OVERLAP");
+    }
+
+    private Map<String, Object> schedule(String departureDay, String departureTime, String arrivalDay, String arrivalTime) {
+        Map<String, Object> request = loadedTrip();
+        request.put("departureDay", departureDay);
+        request.put("departureTime", departureTime);
+        request.put("arrivalDay", arrivalDay);
+        request.put("arrivalTime", arrivalTime);
+        return request;
     }
 
     private TripResponse createTrip(String token, UUID careerId, CareerGame game, Map<String, Object> request) {

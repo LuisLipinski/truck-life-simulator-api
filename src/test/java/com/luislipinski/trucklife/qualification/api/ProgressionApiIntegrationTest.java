@@ -15,6 +15,7 @@ import com.luislipinski.trucklife.qualification.persistence.AcademyProgressRepos
 import com.luislipinski.trucklife.qualification.persistence.QualificationRepository;
 import com.luislipinski.trucklife.trip.persistence.TripRepository;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -65,6 +66,7 @@ class ProgressionApiIntegrationTest {
     @Autowired private AcademyProgressRepository academyRepository;
     @Autowired private QualificationRepository qualificationRepository;
     @Autowired private JwtAccessTokenIssuer accessTokenIssuer;
+    private int tripDay;
 
     @BeforeEach
     void cleanPersistence() {
@@ -248,8 +250,10 @@ class ProgressionApiIntegrationTest {
 
     private void createTrip(String token, UUID careerId, CareerGame game, String category, String distance, int expectedStatus, String code) {
         Map<String, Object> request = new LinkedHashMap<>();
-        request.put("departureDay", "monday"); request.put("departureTime", "08:00");
-        request.put("arrivalDay", "monday"); request.put("arrivalTime", "12:00");
+        // Each trip of a test goes on its own day, because two trips cannot share the same schedule.
+        String day = DayOfWeek.of(++tripDay).name().toLowerCase();
+        request.put("departureDay", day); request.put("departureTime", "08:00");
+        request.put("arrivalDay", day); request.put("arrivalTime", "12:00");
         request.put("originCity", game == CareerGame.ATS ? "Phoenix, AZ" : "London, Reino Unido");
         request.put("destinationCity", game == CareerGame.ATS ? "Tucson, AZ" : "Manchester, Reino Unido");
         request.put("cargo", "Test cargo"); request.put("type", "LOADED"); request.put("paymentCategory", category);

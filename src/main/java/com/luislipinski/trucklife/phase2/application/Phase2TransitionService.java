@@ -21,6 +21,7 @@ import com.luislipinski.trucklife.shared.error.ApiProblemException;
 import com.luislipinski.trucklife.shared.error.ResourceNotFoundException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -78,7 +79,7 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
         Phase2TransitionEntity transition = ensureTransition(career);
         refreshPendingSettlement(career, transition);
         CarrierContractEntity contract = carrierContractRepository.findByTransitionId(transition.getId()).orElse(null);
-        return new Details(transition, contract, money(career.getBalance()), false);
+        return new Details(transition, contract, settlementItems(transition), money(career.getBalance()), false);
     }
 
     @Override
@@ -95,7 +96,7 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
             }
             CareerEntity replayCareer = ownedCareer(userId, game, careerId);
             CarrierContractEntity contract = carrierContractRepository.findByTransitionId(replay.getId()).orElse(null);
-            return new Details(replay, contract, money(replayCareer.getBalance()), true);
+            return new Details(replay, contract, settlementItems(replay), money(replayCareer.getBalance()), true);
         }
 
         CareerEntity career = lockedCareer(userId, game, careerId);
@@ -204,7 +205,7 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
         transitionRepository.saveAndFlush(transition);
         careerRepository.flush();
 
-        return new Details(transition, contract, money(career.getBalance()), false);
+        return new Details(transition, contract, settlementItems(transition), money(career.getBalance()), false);
     }
 
     private void refreshPendingSettlement(CareerEntity career, Phase2TransitionEntity transition) {
@@ -316,6 +317,19 @@ public class Phase2TransitionService implements Phase2TransitionOperations {
             throw new IllegalStateException("Phase 2 policy snapshot could not be serialized", ex);
         }
     }
+
+    /** Transitions quoted before the items existed have none. */
+    private List<SettlementItem> settlementItems(Phase2TransitionEntity transition) {
+        try {
+            SettlementSnapshot snapshot = objectMapper.readValue(
+                    transition.getPolicySnapshotJson().getBytes(StandardCharsets.UTF_8), SettlementSnapshot.class);
+            return snapshot.items() == null ? List.of() : List.copyOf(snapshot.items());
+        } catch (JacksonException ex) {
+            throw new IllegalStateException("Phase 2 policy snapshot could not be read", ex);
+        }
+    }
+
+    record SettlementSnapshot(List<SettlementItem> items) {}
 
     private CareerEntity lockedCareer(UUID userId, CareerGame game, UUID careerId) {
         return careerRepository.findForUpdateByIdAndUserIdAndGame(careerId, userId, game)
