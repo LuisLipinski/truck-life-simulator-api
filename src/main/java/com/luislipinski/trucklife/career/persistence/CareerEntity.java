@@ -40,6 +40,7 @@ public class CareerEntity {
     @Column(name = "current_phase", nullable = false) private short currentPhase = 1;
     @Column(name = "starting_phase", nullable = false) private short startingPhase = 1;
     @Column(name = "cdl_sponsorship_debt", precision = 14, scale = 2) private BigDecimal cdlSponsorshipDebt;
+    @Column(name = "self_employed", nullable = false) private boolean selfEmployed;
     @Column(name = "current_operational_week", nullable = false) private int currentOperationalWeek;
     @Column(name = "current_payroll_month") private Integer currentPayrollMonth;
     @Column(name = "dangerous_goods_qualified", nullable = false) private boolean dangerousGoodsQualified;
@@ -82,6 +83,8 @@ public class CareerEntity {
     public short getStartingPhase(){return startingPhase;}
     /** What the driver owes the carrier that paid the CDL school, until reaching Level 2. */
     public BigDecimal getCdlSponsorshipDebt(){return cdlSponsorshipDebt;}
+    /** A courier without a company, who lives from deliveries with an owned car. */
+    public boolean isSelfEmployed(){return selfEmployed;}
     public boolean isDangerousGoodsQualified(){return dangerousGoodsQualified;}
     public BigDecimal getPayrollLevel1GrossOverride(){return payrollLevel1GrossOverride;}
     public BigDecimal getPayrollRouteOverrunRateOverride(){return payrollRouteOverrunRateOverride;}
@@ -141,10 +144,25 @@ public class CareerEntity {
         this.startingPhase = 0;
     }
 
+    public void leaveCourierCompany(Instant updatedAt) {
+        if (this.currentPhase != 0 || this.selfEmployed) throw new IllegalStateException("There is no courier company to leave");
+        this.selfEmployed = true;
+        this.companyName = null;
+        this.updatedAt = updatedAt;
+    }
+
+    public void joinCourierCompany(String companyName, Instant updatedAt) {
+        if (this.currentPhase != 0 || !this.selfEmployed) throw new IllegalStateException("The courier already has a company");
+        this.selfEmployed = false;
+        this.companyName = companyName;
+        this.updatedAt = updatedAt;
+    }
+
     /** Ends Phase 0: the driver joins a carrier as a Level 1 trucker and leaves the courier car behind. */
     public void obtainCdl(String carrierName, BigDecimal sponsorshipDebt, Instant updatedAt) {
         if (this.currentPhase != 0) throw new IllegalStateException("The career is not in Phase 0");
         this.currentPhase = 1;
+        this.selfEmployed = false;
         this.companyName = carrierName;
         this.cdlSponsorshipDebt = sponsorshipDebt;
         this.defaultTruckMake = null;

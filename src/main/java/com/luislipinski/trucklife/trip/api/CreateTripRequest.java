@@ -29,7 +29,8 @@ public record CreateTripRequest(
         @DecimalMin(value = "0") BigDecimal odometerStart,
         @DecimalMin(value = "0") BigDecimal odometerEnd,
         @Size(max = 20) String courierCargo,
-        @Min(1) @Max(5) Integer customerRating
+        @Min(1) @Max(5) Integer customerRating,
+        Boolean ownAccount
 ) {
 
     CreateTripCommand toCommand() {
@@ -52,7 +53,8 @@ public record CreateTripRequest(
                 odometerStart,
                 odometerEnd,
                 courierCargo,
-                customerRating
+                customerRating,
+                Boolean.TRUE.equals(ownAccount)
         );
     }
 }

@@ -8,6 +8,7 @@ import com.luislipinski.trucklife.identity.config.AccessTokenAuthenticationFilte
 import com.luislipinski.trucklife.identity.domain.UserRole;
 import com.luislipinski.trucklife.vehicle.application.VehicleOperations;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -45,7 +46,7 @@ public class VehicleController {
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "List owned trucks for the authenticated career")
+    @Operation(summary = "List owned vehicles for the authenticated career")
     public ResponseEntity<List<VehicleResponse>> list(
             @PathVariable UUID careerId,
             @RequestParam CareerGame game,
@@ -91,14 +92,14 @@ public class VehicleController {
     }
 
     @PostMapping(path = "/acquisitions", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Acquire the first owned truck by cash purchase or server-authoritative financing")
+    @Operation(summary = "Acquire the first owned truck, or the car of a courier, by cash purchase or server-authoritative financing")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Truck acquired and Phase 2 unlocked"),
+            @ApiResponse(responseCode = "201", description = "Truck acquired and Phase 2 unlocked, or car acquired in Phase 0"),
             @ApiResponse(responseCode = "200", description = "Idempotent replay of an existing acquisition"),
             @ApiResponse(responseCode = "400", description = "Invalid truck or acquisition data"),
             @ApiResponse(responseCode = "401", description = "Authentication required"),
             @ApiResponse(responseCode = "404", description = "Career not found"),
-            @ApiResponse(responseCode = "409", description = "Stale career context, insufficient balance or truck already acquired")
+            @ApiResponse(responseCode = "409", description = "Stale career context, insufficient balance, vehicle already acquired or unavailable in this phase")
     })
     public ResponseEntity<VehicleResponse> acquire(
             @PathVariable UUID careerId,
@@ -113,6 +114,7 @@ public class VehicleController {
                 careerId,
                 new VehicleOperations.AcquireVehicleCommand(
                         body.operationId(),
+                        body.vehicleKind() == null ? VehicleKind.TRUCK : body.vehicleKind(),
                         body.acquisitionType(),
                         body.vehicleCondition(),
                         body.purchaseCountryCode(),

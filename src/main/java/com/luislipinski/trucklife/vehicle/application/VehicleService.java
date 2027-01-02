@@ -17,6 +17,7 @@ import com.luislipinski.trucklife.shared.error.ApiProblemException;
 import com.luislipinski.trucklife.shared.error.ResourceNotFoundException;
 import com.luislipinski.trucklife.vehicle.domain.VehicleAcquisitionType;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import com.luislipinski.trucklife.vehicle.domain.VehicleStatus;
 import com.luislipinski.trucklife.vehicle.persistence.CareerVehicleEntity;
 import com.luislipinski.trucklife.vehicle.persistence.CareerVehicleRepository;
@@ -112,20 +113,8 @@ public class VehicleService implements VehicleOperations {
         }
 
         CareerEntity career = lockedCareer(userId, game, careerId);
-        if (CourierPolicy.isCourier(career.getCurrentPhase())) {
-            throw conflict(
-                    "PHASE0_TRUCK_UNAVAILABLE",
-                    "Truck purchase unavailable",
-                    "A courier needs the CDL before buying a truck"
-            );
-        }
-        if (vehicleRepository.existsByCareerIdAndStatus(careerId, VehicleStatus.ACTIVE)) {
-            throw conflict(
-                    "FIRST_TRUCK_ALREADY_ACQUIRED",
-                    "Active owned truck already exists",
-                    "Truck replacement and multiple owned vehicles are not enabled in this phase yet"
-            );
-        }
+        boolean car = command.vehicleKind() == VehicleKind.CAR;
+        ensureKindIsAvailable(career, command.vehicleKind());
         validateContext(career, command.expectedOperationalWeek(), command.expectedPayrollMonth());
         BigDecimal expectedBalance = money(command.expectedBalance(), "Expected balance");
         BigDecimal currentBalance = career.getBalance().setScale(2, RoundingMode.UNNECESSARY);
@@ -216,6 +205,7 @@ public class VehicleService implements VehicleOperations {
                 vehicleId,
                 careerId,
                 command.operationId(),
+                command.vehicleKind(),
                 make,
                 model,
                 modelYear,
@@ -256,7 +246,7 @@ public class VehicleService implements VehicleOperations {
                     null,
                     null,
                     career.getDisplayCurrency(),
-                    "Compra à vista de caminhão — " + make + " " + model,
+                    "Compra à vista de " + (car ? "carro" : "caminhão") + " — " + make + " " + model,
                     Map.of(
                             "vehicleId", vehicleId.toString(),
                             "acquisitionType", VehicleAcquisitionType.CASH.name(),
@@ -269,10 +259,32 @@ public class VehicleService implements VehicleOperations {
             ));
         }
 
-        career.unlockPhase2(now);
-        career.updateDefaultTruck(make, model, now);
+        if (!car) {
+            career.unlockPhase2(now);
+            career.updateDefaultTruck(make, model, now);
+        }
         careerRepository.flush();
         return new VehicleDetails(vehicle, financingContractId, career.getCurrentPhase(), career.getBalance(), false);
+    }
+
+    /** The car belongs to the courier and the truck to who already has the CDL: one of each at a time. */
+    private void ensureKindIsAvailable(CareerEntity career, VehicleKind kind) {
+        boolean courier = CourierPolicy.isCourier(career.getCurrentPhase());
+        if (kind == VehicleKind.TRUCK && courier) {
+            throw conflict("PHASE0_TRUCK_UNAVAILABLE", "Truck purchase unavailable",
+                    "A courier needs the CDL before buying a truck");
+        }
+        if (kind == VehicleKind.CAR && !courier) {
+            throw conflict("PHASE0_CAR_UNAVAILABLE", "Car purchase unavailable",
+                    "Only a courier buys a car to deliver on their own account");
+        }
+        if (!vehicleRepository.existsByCareerIdAndKindAndStatus(career.getId(), kind, VehicleStatus.ACTIVE)) return;
+        if (kind == VehicleKind.CAR) {
+            throw conflict("PHASE0_CAR_ALREADY_ACQUIRED", "Active owned car already exists",
+                    "Car replacement is not enabled yet");
+        }
+        throw conflict("FIRST_TRUCK_ALREADY_ACQUIRED", "Active owned truck already exists",
+                "Truck replacement and multiple owned vehicles are not enabled in this phase yet");
     }
 
     private VehicleDetails details(CareerVehicleEntity vehicle, CareerEntity career, boolean replay) {

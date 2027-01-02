@@ -37,6 +37,7 @@ public class PayrollPreferencesService {
     private final TripRepository tripRepository;
     private final IncidentRepository incidentRepository;
     private final PayrollCalculator calculator;
+    private final AtsWeekCalculator weekCalculator;
     private final PayrollWorkSplitter workSplitter;
     private final PayrollContextSnapshotFactory contextSnapshotFactory;
     private final ObjectMapper objectMapper;
@@ -47,6 +48,7 @@ public class PayrollPreferencesService {
                                      TripRepository tripRepository,
                                      IncidentRepository incidentRepository,
                                      PayrollCalculator calculator,
+                                     AtsWeekCalculator weekCalculator,
                                      PayrollWorkSplitter workSplitter,
                                      PayrollContextSnapshotFactory contextSnapshotFactory,
                                      ObjectMapper objectMapper,
@@ -56,6 +58,7 @@ public class PayrollPreferencesService {
         this.tripRepository = tripRepository;
         this.incidentRepository = incidentRepository;
         this.calculator = calculator;
+        this.weekCalculator = weekCalculator;
         this.workSplitter = workSplitter;
         this.contextSnapshotFactory = contextSnapshotFactory;
         this.objectMapper = objectMapper;
@@ -94,10 +97,9 @@ public class PayrollPreferencesService {
         int week = career.getCurrentOperationalWeek();
         Map<String,Object> context = contextSnapshotFactory.from(career);
         List<TripEntity> trips = tripRepository.findAllByCareerIdAndOperationalWeekOrderByCreatedAtAscIdAsc(career.getId(), week);
-        PayrollCalculator.Calculation calculation = calculator.calculate(CareerGame.ATS, contextFrom(context),
-                workSplitter.split(List.of(new PayrollWorkSplitter.WeekLevel(week, career.getCurrentLevel())), trips));
-        BigDecimal incidents = pendingIncidentDeduction(career.getId(), week, calculation.deposit());
-        return Preview.from(true, week, null, List.of(week), calculation, incidents, context);
+        AtsWeekCalculator.Week result = weekCalculator.calculate(career, contextFrom(context), trips);
+        BigDecimal incidents = pendingIncidentDeduction(career.getId(), week, result.earned());
+        return Preview.from(true, week, null, List.of(week), result, incidents, context);
     }
 
     private Preview previewEts2(CareerEntity career) {
@@ -118,7 +120,8 @@ public class PayrollPreferencesService {
                         integer(snapshot(period.getContextSnapshotJson()), "currentLevel", 1))).toList(), trips));
         int eligibleWeek = weeks.isEmpty() ? Math.max(1, career.getCurrentOperationalWeek() - 1) : weeks.getLast();
         BigDecimal incidents = pendingIncidentDeduction(career.getId(), eligibleWeek, calculation.deposit());
-        return Preview.from(ready, null, month, weeks, calculation, incidents, context);
+        return Preview.from(ready, null, month, weeks,
+                new AtsWeekCalculator.Week(calculation, OwnAccountCalculator.Result.NONE), incidents, context);
     }
 
     private SettingsState settingsState(CareerEntity career) {
@@ -205,20 +208,24 @@ public class PayrollPreferencesService {
     public record Preview(boolean ready, Integer operationalWeek, Integer payrollMonth, List<Integer> weeks,
                           short level, String displayCurrency, BigDecimal grossAmount, BigDecimal taxAmount,
                           BigDecimal benefitsAmount, BigDecimal perDiemAmount, BigDecimal netSalaryAmount,
-                          BigDecimal incidentDeductionAmount, BigDecimal depositAmount, BigDecimal totalDistance,
+                          BigDecimal incidentDeductionAmount, BigDecimal depositAmount, BigDecimal ownAccountIncome,
+                          BigDecimal ownAccountCost, BigDecimal ownAccountTax, BigDecimal totalDistance,
                           int elapsedMinutes, int breakMinutes, int workedMinutes, int overrunMinutes,
                           List<PayrollCalculator.DailyWorkBreakdown> dailyWorkBreakdown,
                           List<PayrollCalculator.Line> lines, Map<String,Object> contextSnapshot) {
         static Preview from(boolean ready, Integer week, Integer month, List<Integer> weeks,
-                            PayrollCalculator.Calculation calculation, BigDecimal incidentDeduction,
+                            AtsWeekCalculator.Week result, BigDecimal incidentDeduction,
                             Map<String,Object> context) {
+            PayrollCalculator.Calculation calculation = result.company();
+            OwnAccountCalculator.Result ownAccount = result.ownAccount();
             return new Preview(ready, week, month, List.copyOf(weeks), calculation.level(),
                     String.valueOf(context.getOrDefault("displayCurrency", "USD")), calculation.gross(),
                     calculation.taxTotal(), calculation.benefits(), calculation.perDiem(), calculation.netSalary(),
-                    incidentDeduction, calculation.deposit().subtract(incidentDeduction).max(BigDecimal.ZERO),
-                    calculation.totalDistance(), calculation.elapsedMinutes(), calculation.breakMinutes(),
+                    incidentDeduction, result.earned().subtract(incidentDeduction).max(BigDecimal.ZERO),
+                    ownAccount.income(), ownAccount.cost(), ownAccount.tax(),
+                    result.totalDistance(), calculation.elapsedMinutes(), calculation.breakMinutes(),
                     calculation.workedMinutes(), calculation.overrunMinutes(), calculation.dailyWorkBreakdown(),
-                    calculation.lines(), new LinkedHashMap<>(context));
+                    result.lines(), new LinkedHashMap<>(context));
         }
     }
 }

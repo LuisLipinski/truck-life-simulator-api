@@ -4,6 +4,7 @@ import com.luislipinski.trucklife.career.domain.CareerGame;
 import com.luislipinski.trucklife.finance.application.FinancingOperations;
 import com.luislipinski.trucklife.vehicle.domain.VehicleAcquisitionType;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import com.luislipinski.trucklife.vehicle.persistence.CareerVehicleEntity;
 import java.math.BigDecimal;
 import java.util.List;
@@ -17,6 +18,7 @@ public interface VehicleOperations {
 
     record AcquireVehicleCommand(
             UUID operationId,
+            VehicleKind vehicleKind,
             VehicleAcquisitionType acquisitionType,
             VehicleCondition vehicleCondition,
             String purchaseCountryCode,

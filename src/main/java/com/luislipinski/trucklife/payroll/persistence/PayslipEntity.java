@@ -33,6 +33,9 @@ public class PayslipEntity {
     @Column(name = "reserve_interest_amount", nullable = false, precision = 14, scale = 2) private BigDecimal reserveInterestAmount;
     @Column(name = "reserve_contribution_amount", nullable = false, precision = 14, scale = 2) private BigDecimal reserveContributionAmount;
     @Column(name = "balance_credit_amount", nullable = false, precision = 14, scale = 2) private BigDecimal balanceCreditAmount;
+    @Column(name = "own_account_income", nullable = false, precision = 14, scale = 2) private BigDecimal ownAccountIncome = BigDecimal.ZERO.setScale(2);
+    @Column(name = "own_account_cost", nullable = false, precision = 14, scale = 2) private BigDecimal ownAccountCost = BigDecimal.ZERO.setScale(2);
+    @Column(name = "own_account_tax", nullable = false, precision = 14, scale = 2) private BigDecimal ownAccountTax = BigDecimal.ZERO.setScale(2);
     @Column(name = "total_distance", nullable = false, precision = 14, scale = 2) private BigDecimal totalDistance;
     @Column(name = "elapsed_minutes", nullable = false) private int elapsedMinutes;
     @Column(name = "break_minutes", nullable = false) private int breakMinutes;
@@ -69,10 +72,17 @@ public class PayslipEntity {
     public BigDecimal getNetSalaryAmount(){return netSalaryAmount;} public BigDecimal getIncidentDeductionAmount(){return incidentDeductionAmount;}
     public BigDecimal getDepositAmount(){return depositAmount;} public BigDecimal getReserveInterestAmount(){return reserveInterestAmount;}
     public BigDecimal getReserveContributionAmount(){return reserveContributionAmount;} public BigDecimal getBalanceCreditAmount(){return balanceCreditAmount;}
+    public BigDecimal getOwnAccountIncome(){return ownAccountIncome;} public BigDecimal getOwnAccountCost(){return ownAccountCost;}
+    public BigDecimal getOwnAccountTax(){return ownAccountTax;}
     public BigDecimal getTotalDistance(){return totalDistance;} public int getElapsedMinutes(){return elapsedMinutes;}
     public int getBreakMinutes(){return breakMinutes;} public int getWorkedMinutes(){return workedMinutes;}
     public int getOverrunMinutes(){return overrunMinutes;} public String getContextSnapshotJson(){return contextSnapshotJson;}
     public Instant getGeneratedAt(){return generatedAt;}
+
+    /** Keeps the deliveries a courier made on their own account apart from what the company paid. */
+    public void registerOwnAccount(BigDecimal income, BigDecimal cost, BigDecimal tax) {
+        this.ownAccountIncome=income; this.ownAccountCost=cost; this.ownAccountTax=tax;
+    }
 
     public void applyEmergencyReserve(BigDecimal interestAmount, BigDecimal contributionAmount, BigDecimal balanceCreditAmount,
                                       String contextSnapshotJson) {

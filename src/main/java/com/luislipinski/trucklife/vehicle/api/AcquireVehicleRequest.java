@@ -2,6 +2,7 @@ package com.luislipinski.trucklife.vehicle.api;
 
 import com.luislipinski.trucklife.vehicle.domain.VehicleAcquisitionType;
 import com.luislipinski.trucklife.vehicle.domain.VehicleCondition;
+import com.luislipinski.trucklife.vehicle.domain.VehicleKind;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -12,6 +13,7 @@ import java.util.UUID;
 
 public record AcquireVehicleRequest(
         @NotNull UUID operationId,
+        VehicleKind vehicleKind,
         @NotNull VehicleAcquisitionType acquisitionType,
         @NotNull VehicleCondition vehicleCondition,
         @Size(min = 2, max = 2) String purchaseCountryCode,

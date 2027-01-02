@@ -99,6 +99,9 @@ public class TripEntity {
     @Column(name = "customer_rating")
     private Short customerRating;
 
+    @Column(name = "own_account", nullable = false)
+    private boolean ownAccount;
+
     @Column(name = "employer_snapshot_json", nullable = false, columnDefinition = "text")
     private String employerSnapshotJson;
 
@@ -173,10 +176,11 @@ public class TripEntity {
     }
 
     /** Turns the trip into a Phase 0 delivery, which does not count for the trucker promotions. */
-    public void registerDelivery(CourierCargo courierCargo, short customerRating) {
+    public void registerDelivery(CourierCargo courierCargo, short customerRating, boolean ownAccount) {
         this.careerPhase = 0;
         this.courierCargo = courierCargo;
         this.customerRating = customerRating;
+        this.ownAccount = ownAccount;
     }
 
     public UUID getId() { return id; }
@@ -203,6 +207,8 @@ public class TripEntity {
     public short getCareerPhase() { return careerPhase; }
     public CourierCargo getCourierCargo() { return courierCargo; }
     public Short getCustomerRating() { return customerRating; }
+    /** The client pays the courier directly, instead of the company. */
+    public boolean isOwnAccount() { return ownAccount; }
     public String getEmployerSnapshotJson() { return employerSnapshotJson; }
     public String getBaseSnapshotJson() { return baseSnapshotJson; }
     public Instant getCreatedAt() { return createdAt; }

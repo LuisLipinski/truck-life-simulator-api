@@ -26,7 +26,7 @@ class PayrollReferenceIncome implements ReferenceIncome {
     }
 
     /**
-     * Average gross of the most recent payslips, or the entry-level salary of the home base before the first payslip.
+     * Average gross of the most recent payslips, including the profit of own deliveries, or the entry-level salary of the home base before the first payslip.
      */
     @Override
     public BigDecimal grossPerPeriod(CareerEntity career) {
@@ -36,12 +36,13 @@ class PayrollReferenceIncome implements ReferenceIncome {
                 .toList();
         if (recent.isEmpty()) return entryLevelGross(career);
         return recent.stream()
-                .map(PayslipEntity::getGrossAmount)
+                .map(payslip -> payslip.getGrossAmount().add(payslip.getOwnAccountIncome()).subtract(payslip.getOwnAccountCost()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .divide(BigDecimal.valueOf(recent.size()), 2, RoundingMode.HALF_UP);
     }
 
     private BigDecimal entryLevelGross(CareerEntity career) {
+        if (career.isSelfEmployed()) return BigDecimal.ZERO.setScale(2);
         BigDecimal base = BigDecimal.ZERO;
         if (career.getGame() == CareerGame.ATS) {
             PayrollPolicyCatalog.StatePolicy policy = PayrollPolicyCatalog.ats(career.getStateCode());
