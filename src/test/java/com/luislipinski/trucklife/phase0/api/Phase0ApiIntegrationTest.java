@@ -225,10 +225,14 @@ class Phase0ApiIntegrationTest {
                 .jsonPath("$.ownAccount").isEqualTo(true);
         assertThat(deliver(token, career.id(), "monday", 5).ownAccount()).isFalse();
 
+        restTestClient.get().uri(path(career.id(), "/payslips/preview")).headers(headers -> headers.setBearerAuth(token))
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.grossAmount").isEqualTo(776.16).jsonPath("$.ownAccountIncome").isEqualTo(168.0)
+                .jsonPath("$.lines[?(@.code == 'OWN_INCOME_TAX')].amount").isEqualTo(8.5);
         restTestClient.post().uri(path(career.id(), "/payslips")).headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON).body(Map.of("expectedOperationalWeek", 1))
                 .exchange().expectStatus().isCreated().expectBody()
-                .jsonPath("$.grossAmount").isEqualTo(739.2).jsonPath("$.overrunMinutes").isEqualTo(0)
+                .jsonPath("$.grossAmount").isEqualTo(776.16).jsonPath("$.overrunMinutes").isEqualTo(0)
                 .jsonPath("$.ownAccountIncome").isEqualTo(168.0).jsonPath("$.ownAccountCost").isEqualTo(91.8)
                 .jsonPath("$.ownAccountTax").isEqualTo(19.27).jsonPath("$.totalDistance").isEqualTo(316.0)
                 .jsonPath("$.lines[?(@.code == 'OWN_DELIVERIES')].amount").isEqualTo(168.0);

@@ -21,6 +21,9 @@ public record PayrollPreviewResponse(
         BigDecimal netSalaryAmount,
         BigDecimal incidentDeductionAmount,
         BigDecimal depositAmount,
+        BigDecimal ownAccountIncome,
+        BigDecimal ownAccountCost,
+        BigDecimal ownAccountTax,
         BigDecimal totalDistance,
         int elapsedMinutes,
         int breakMinutes,
@@ -35,6 +38,7 @@ public record PayrollPreviewResponse(
                 preview.ready(), preview.operationalWeek(), preview.payrollMonth(), preview.weeks(), preview.level(),
                 preview.displayCurrency(), preview.grossAmount(), preview.taxAmount(), preview.benefitsAmount(),
                 preview.perDiemAmount(), preview.netSalaryAmount(), preview.incidentDeductionAmount(), preview.depositAmount(),
+                preview.ownAccountIncome(), preview.ownAccountCost(), preview.ownAccountTax(),
                 preview.totalDistance(), preview.elapsedMinutes(), preview.breakMinutes(), preview.workedMinutes(),
                 preview.overrunMinutes(), preview.dailyWorkBreakdown().stream().map(DailyWorkBreakdownResponse::from).toList(),
                 preview.lines().stream().map(LineResponse::from).toList(), preview.contextSnapshot()
